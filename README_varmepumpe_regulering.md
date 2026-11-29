@@ -37,7 +37,7 @@ Det er den overordnede reguleringsenheten (f.eks. en TRV eller smart termostat) 
 Nei, kjøling er valgfri. Uten kjøling aktivert kjøres varmepumpen alltid i varmemodus. Kjøling krever at `driftsmodus_varme_kjoling_automatisk`-blueprinten er installert.
 
 **Hva er panelovn-funksjonen?**
-Panelovnen (varme-climate) er et supplement til varmepumpen. Den aktiveres gradvis når pådrag er over en terskel (standard 60 %) – men kun etter at varmepumpen faktisk har rampet opp til minst 80 % av sin kapasitet.
+Panelovnen (varme-climate) er et supplement til varmepumpen. Den aktiveres gradvis når pådrag er over en terskel (standard 60 %) – men kun etter at varmepumpen faktisk har rampet opp til minst 80 % av sin kapasitet. Unntak: er varmepumpen `unknown`/`unavailable` i Home Assistant, tar panelovnen over med en gang og får hele pådraget.
 
 **Hva brukes «Temperaturspenn for panelovn 0–100 %» til?**
 Den bestemmer hvor raskt climate-panelovnen skal trappes opp når rommet ligger under settpunkt. Lav verdi gjør at panelovnen reagerer raskt hvis varmepumpa bruker tid. Høy verdi gir roligere opptrapping. Den slår ikke av panelovn-funksjonen alene – for å deaktivere panelovn-styring må varme-utgangene stå tomme eller varme settes i `MANUELL`.
@@ -204,6 +204,8 @@ Panelovnen holdes på frost-settpunkt (inaktiv) inntil:
 2. **Og** varmepumpen faktisk har rampet opp til minst 80 % av sin varmekurve
 
 Dette sikrer at varmepumpen får tid til å «komme opp i fart» før panelovnen slås på.
+
+**Reserve når varmepumpen er utilgjengelig (fra versjon 2026.11.00):** Er varmepumpe-climate `unknown` eller `unavailable`, kan ikke settpunktet leses (det blir 0), og varmepumpen ville aldri blitt regnet som «klar». Derfor settes `panelovn_hp_utilgjengelig_reserve` = true, `panelovn_hp_ready` blir true, og panelovnen får hele pådraget 0–100 % direkte (ikke bare delen over panelovn-grensen). Når varmepumpen kommer tilbake, gjelder vanlig logikk igjen. Bakgrunn: på et anlegg falt varmepumpens sky-styring ut, og panelovnene ble stående på 0 % selv om rommet var kaldt og pådraget var 100 %.
 
 ### 9.2 Modus-endring
 
@@ -381,7 +383,9 @@ Panelovn-settpunkt = `frost + (settpunkt − frost) × prop`
 | `qnum_varmepumpe_req_spk` | Endelig settpunkt etter ramp og avrunding |
 | `onsket_mode` | Beregnet hvac-modus (`heat`/`cool`) |
 | `varmepumpe_primaer_endret` | true når primær varmepumpe fikk endret settpunkt, modus eller vifte |
-| `panelovn_hp_ready` | true når varmepumpen har nådd 80 % av varmekurven |
+| `panelovn_hp_ready_kurve` | true når varmepumpen har nådd 80 % av varmekurven |
+| `panelovn_hp_utilgjengelig_reserve` | true når varmepumpen er `unknown`/`unavailable` – panelovnen tar da over |
+| `panelovn_hp_ready` | true når kurven er nådd **eller** reserven er aktiv |
 | `panelovn_maal_power` | Panelovn mål-pådrag (0–100 %) – brukes av både climate og switch |
 | `panelovn_switch_configured` | true dersom switch-entitet er konfigurert |
 | `panelovn_switch_on_slots` | Antall slot switch skal være på i 30-min syklus (0–3) |

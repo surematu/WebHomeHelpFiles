@@ -28,6 +28,8 @@ blueprint:
         - Lineær interpolasjon – panelovnen øker gradvis uten plutselig av/på-sykler.
         - Panelovnen holdes igjen til varmepumpas faktiske settpunkt har nådd minst 80 %
           av varmepumpas egen varmekurve, slik at varmepumpa får prøve først.
+        - Reserve: er varmepumpa `unknown`/`unavailable`, slippes panelovnen til med en gang
+          og får hele pådraget (0–100 %) direkte, slik at rommet ikke blir stående uten varme.
       Formål: prioritere varmepumpa; panelovn brukes som proporsjonal supplement.
 
     Ved kjøling (cool):
@@ -66,7 +68,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_varmepumpe_regulering.md
 
-    Blueprint versjon: 2026.08.10
+    Blueprint versjon: 2026.11.00
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/varmepumpe_regulering.yaml
   author: WebHome
@@ -736,11 +738,19 @@ actions:
           {{ [[((spk_now - spk_min) / span) * 100, 0] | max, 100] | min }}
         {% endif %}
   - variables:
-      panelovn_hp_ready: "{{ (hp_actual_power_heat | float(0)) >= 80 }}"
+      # true når varmepumpas faktiske settpunkt har nådd 80 % av varmekurven.
+      panelovn_hp_ready_kurve: "{{ (hp_actual_power_heat | float(0)) >= 80 }}"
+  - variables:
+      # Reserve: varmepumpa er unknown/unavailable. Da leses settpunktet som 0 og kurven
+      # blir aldri "klar" – panelovnen må derfor ta over uten å vente på varmepumpa.
+      panelovn_hp_utilgjengelig_reserve: "{{ not (varmepumpe_tilgjengelig | bool) }}"
+  - variables:
+      panelovn_hp_ready: "{{ (panelovn_hp_ready_kurve | bool) or (panelovn_hp_utilgjengelig_reserve | bool) }}"
   - variables:
       # Panelovn: pådrag grense–100% normaliseres til 0–100%.
       # Er alltid 0 ved kjøling, når VERKEN climate ELLER switch er konfigurert,
       # eller når varmepumpa ikke har rampet opp til 80 % av sin varmekurve.
+      # Reserve: er varmepumpa utilgjengelig får panelovnen hele pådraget (0–100 %) direkte.
       panelovn_maal_power: >-
         {% set p = varmepumpe_output_power | float(0) %}
         {% set g = hp_padrag_grense | float(60) %}
@@ -749,6 +759,8 @@ actions:
         {% set switch_ok = (iswitch_varme_styrt | string) not in ['', 'None', 'none'] %}
         {% if onsket_mode != 'heat' or (not climate_ok and not switch_ok) or not (panelovn_hp_ready | bool) %}
           0
+        {% elif panelovn_hp_utilgjengelig_reserve | bool %}
+          {{ [[p, 0] | max, 100] | min }}
         {% elif rest <= 0 %}
           100
         {% else %}
