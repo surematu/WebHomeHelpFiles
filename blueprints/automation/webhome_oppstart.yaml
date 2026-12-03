@@ -1,0 +1,643 @@
+blueprint:
+  name: WebHome - Oppstart (WebHome Automation)
+  description: >
+    Varsler når Home Assistant har startet, og sier hvorfor den var borte.
+    Én automasjon per Home Assistant.
+
+    - Uventet stopp: «⚡ Startet etter strømbrudd eller uventet stopp» (rødt), med
+      «Borte fra ca. 08:24 til 08:38 (14 min)». Hadde maskinen strøm hele tiden,
+      blir tittelen «⚡ Startet etter uventet stopp».
+    - Planlagt omstart: «🟢 Startet etter planlagt omstart» (lav prioritet).
+    - Oppfølging: valgt antall minutter (standard 15) etter en uventet start
+      sendes en liste over enheter som fortsatt er utilgjengelige.
+    - Ustabil strøm: rødt varsel ved to eller flere uventede starter på 24 timer.
+
+    Slik skilles planlagt fra uventet: når Home Assistant stoppes ryddig (omstart,
+    oppdatering, omstart av maskinen), skriver automasjonen et merke. Mangler
+    merket ved neste oppstart, var stoppen uventet. Tidspunktet «borte fra»
+    kommer fra en liten fil som skrives hvert minutt.
+
+    Varselet sendes først når internett er oppe igjen (ruteren bruker ofte lengre
+    tid enn Home Assistant etter et strømbrudd).
+
+    Uten UPS kan ikke Home Assistant vite sikkert at det var strømbrudd. Derfor
+    står det «strømbrudd eller uventet stopp».
+
+    Forutsetter pakken packages/webhome_oppstart.yaml (shell_command-ene
+    webhome_oppstart_*, input_boolean.webhome_oppstart_klar) og scriptet
+    script.varsel_pushover_send_melding_webhome. Navnene er hardkodet og antas å
+    finnes i Home Assistant.
+
+    Dokumentasjon/wiki:
+    https://github.com/surematu/WebHomeHelpFiles/blob/main/README_webhome_oppstart.md
+
+    Blueprint versjon: 2026.12.00
+
+  domain: automation
+  source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/webhome_oppstart.yaml
+  author: WebHome
+  homeassistant:
+    min_version: 2025.11.0
+
+  input:
+    oppstart:
+      name: Oppstartsvarsel
+      icon: mdi:power-plug
+      input:
+        send_planlagt:
+          name: Send varsel etter planlagt omstart
+          description: >
+            «🟢 Startet etter planlagt omstart». Skrus den av, sendes bare varsel
+            etter uventet stopp.
+          default: true
+          selector:
+            boolean:
+
+        vent_for_varsel_sek:
+          name: Vent før varsel (sekunder)
+          description: >
+            Ventetid etter oppstart før varselet sendes. Etterpå venter
+            automasjonen i tillegg til internett er oppe (maks 15 minutter).
+          default: 30
+          selector:
+            number:
+              min: 0
+              max: 600
+              step: 1
+              unit_of_measurement: s
+              mode: box
+
+    oppfolging:
+      name: Oppfølging – enheter som ikke kom tilbake
+      icon: mdi:lan-disconnect
+      collapsed: true
+      input:
+        oppfolging_aktiv:
+          name: Sjekk enheter etter uventet start
+          description: >
+            Sender en liste over enheter som fortsatt er utilgjengelige en stund
+            etter en uventet start. Sender ingenting når alle er tilbake.
+          default: true
+          selector:
+            boolean:
+
+        oppfolging_minutter:
+          name: Sjekk etter (minutter)
+          description: Hvor lenge etter oppstart enhetene sjekkes.
+          default: 15
+          selector:
+            number:
+              min: 1
+              max: 120
+              step: 1
+              unit_of_measurement: min
+              mode: box
+
+        oppfolging_ignorer_enheter:
+          name: Enheter som holdes utenfor (valgfri)
+          description: >
+            Enheter som ofte er avslått eller utilgjengelige, og som ikke skal
+            stå i listen.
+          default: []
+          selector:
+            device:
+              multiple: true
+
+        oppfolging_ignorer_tekst:
+          name: Hold utenfor enheter med denne teksten i navnet (valgfri)
+          description: >
+            Enheter med denne teksten i navnet tas ikke med. Tom = ingen.
+          default: "Offline reglemessig"
+          selector:
+            text:
+
+        oppfolging_priority:
+          name: Pushover priority - enheter som ikke kom tilbake
+          description: >
+            −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd),
+            1 (Høy prioritet, rødt varsel, omgår stilleperiode),
+            2 (nødvarsel som gjentas til det bekreftes).
+          default: 1
+          selector:
+            number:
+              min: -2
+              max: 2
+              step: 1
+              mode: box
+
+    ustabil:
+      name: Ustabil strøm
+      icon: mdi:flash-alert
+      collapsed: true
+      input:
+        ustabil_aktiv:
+          name: Varsle ved gjentatte uventede starter
+          description: >
+            «⚡ Ustabil strøm» når Home Assistant har startet uventet flere ganger
+            på kort tid.
+          default: true
+          selector:
+            boolean:
+
+        ustabil_antall:
+          name: Antall uventede starter
+          description: Så mange uventede starter må det være før varselet sendes.
+          default: 2
+          selector:
+            number:
+              min: 2
+              max: 10
+              step: 1
+              mode: box
+
+        ustabil_timer:
+          name: Innenfor (timer)
+          description: Tidsrommet de uventede startene telles i.
+          default: 24
+          selector:
+            number:
+              min: 1
+              max: 168
+              step: 1
+              unit_of_measurement: h
+              mode: box
+
+        ustabil_priority:
+          name: Pushover priority - ustabil strøm
+          description: >
+            −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd),
+            1 (Høy prioritet, rødt varsel, omgår stilleperiode),
+            2 (nødvarsel som gjentas til det bekreftes).
+          default: 1
+          selector:
+            number:
+              min: -2
+              max: 2
+              step: 1
+              mode: box
+
+    varsling:
+      name: Varsling (Valgfri)
+      icon: mdi:bell
+      collapsed: true
+      input:
+        pushover_destination:
+          name: Pushover destination (valgfri)
+          description: >
+            Trengs normalt ikke å justeres. Ved flere ulike grupper kan denne justeres
+            slik at den blir sendt ulikt.
+          default: pushover
+          selector:
+            text:
+
+        pushover_priority:
+          name: Pushover priority
+          description: >
+            Gjelder varsel etter strømbrudd eller uventet stopp.
+            −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd),
+            1 (Høy prioritet, rødt varsel, omgår stilleperiode),
+            2 (nødvarsel som gjentas til det bekreftes).
+          default: 1
+          selector:
+            number:
+              min: -2
+              max: 2
+              step: 1
+              mode: box
+
+        pushover_priority_planlagt:
+          name: Pushover priority - planlagt omstart
+          description: >
+            −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd),
+            1 (Høy prioritet, rødt varsel, omgår stilleperiode),
+            2 (nødvarsel som gjentas til det bekreftes).
+          default: -1
+          selector:
+            number:
+              min: -2
+              max: 2
+              step: 1
+              mode: box
+
+        pushover_ttl_hours:
+          name: Levetid varsel (timer)
+          description: Hvor lenge skal varslet være synlig før det forsvinner?
+          default: 168
+          selector:
+            number:
+              min: 0
+              max: 168
+              step: 1
+              unit_of_measurement: h
+              mode: box
+
+        pushover_ttl_hours_planlagt:
+          name: Levetid varsel - planlagt omstart (timer)
+          description: Hvor lenge varselet etter planlagt omstart er synlig.
+          default: 24
+          selector:
+            number:
+              min: 0
+              max: 168
+              step: 1
+              unit_of_measurement: h
+              mode: box
+
+        varsel_ved_manuell_kjoring:
+          name: Send varsel ved manuell kjøring
+          description: >
+            Sett til true for å sende varsel når automasjonen kjøres manuelt.
+            Sett til false for å ikke sende varsel ved manuell kjøring.
+          default: true
+          selector:
+            boolean:
+
+# parallel: stopp-utløseren må slippe til selv om en oppstartskjøring fortsatt
+# venter på oppfølgingen. Ellers ville en ryddig stopp sett uventet ut.
+mode: parallel
+max: 3
+max_exceeded: silent
+
+trace:
+  stored_traces: 30
+
+triggers:
+  - trigger: homeassistant
+    id: ha_start
+    alias: Home Assistant har startet
+    event: start
+
+  - trigger: homeassistant
+    id: ha_stopp
+    alias: Home Assistant stoppes ryddig
+    event: shutdown
+
+variables:
+  er_oppstart: "{{ trigger is defined and trigger is not none and trigger.id is defined and trigger.id == 'ha_start' }}"
+  er_stopp: "{{ trigger is defined and trigger is not none and trigger.id is defined and trigger.id == 'ha_stopp' }}"
+  is_manual_run: "{{ not er_oppstart and not er_stopp }}"
+
+actions:
+  # ─── Ryddig stopp: skriv merket og avslutt ───────────────────────────────────
+  - alias: Steg 0 – Ryddig stopp – skriv merke
+    if:
+      - condition: template
+        value_template: "{{ er_stopp }}"
+    then:
+      - action: shell_command.webhome_oppstart_stopp
+      - stop: Merke for ryddig stopp er skrevet
+
+  - alias: Steg 1 – Les innstillinger fra blueprint
+    variables:
+      io_send_planlagt: !input send_planlagt
+      io_vent_for_varsel_sek: !input vent_for_varsel_sek
+      io_oppfolging_aktiv: !input oppfolging_aktiv
+      io_oppfolging_minutter: !input oppfolging_minutter
+      io_oppfolging_ignorer_enheter: !input oppfolging_ignorer_enheter
+      io_oppfolging_ignorer_tekst: !input oppfolging_ignorer_tekst
+      io_oppfolging_priority: !input oppfolging_priority
+      io_ustabil_aktiv: !input ustabil_aktiv
+      io_ustabil_antall: !input ustabil_antall
+      io_ustabil_timer: !input ustabil_timer
+      io_ustabil_priority: !input ustabil_priority
+      pushover_destination: !input pushover_destination
+      pushover_priority: !input pushover_priority
+      pushover_priority_planlagt: !input pushover_priority_planlagt
+      pushover_ttl_hours: !input pushover_ttl_hours
+      pushover_ttl_hours_planlagt: !input pushover_ttl_hours_planlagt
+      io_varsel_ved_manuell_kjoring: !input varsel_ved_manuell_kjoring
+      # Settes her, slik at stegene lenger ned oppdaterer disse og ikke lager egne
+      nett_ok: false
+      nett_forsok: 0
+      les_svar: {}
+      oppe_svar: {}
+      nett_svar: {}
+
+  # ─── Les det som ble skrevet før stoppen ─────────────────────────────────────
+  - alias: Steg 2-A – Les filene (sist i live, merke for ryddig stopp, maskinens oppetid, tidligere uventede starter)
+    action: shell_command.webhome_oppstart_les
+    response_variable: les_svar
+    continue_on_error: true
+
+  - alias: Steg 2-B – Tolk det som ble lest
+    variables:
+      les_tekst: "{{ les_svar.stdout if (les_svar is mapping and les_svar.stdout is defined and les_svar.stdout is string) else '' }}"
+      i_live_ts: >-
+        {{ (les_tekst | regex_findall('i_live=(\d+)') | first | default(0)) | int(0) }}
+      stopp_ts: >-
+        {{ (les_tekst | regex_findall('stopp=(\d+)') | first | default(0)) | int(0) }}
+      maskin_oppe_ved_start_s: >-
+        {{ (les_tekst | regex_findall('maskin_oppe_s=(\d+)') | first | default(0)) | int(0) }}
+      uventet_tidligere: >-
+        {{ (les_tekst | regex_findall('uventet=([0-9 ]*)') | first | default('')).split() | map('int', 0) | select('gt', 0) | list }}
+
+  # Fra nå kan «i live» skrives igjen. Gjøres før alt som kan feile.
+  - alias: Steg 3 – Slipp til «i live» igjen
+    if:
+      - condition: template
+        value_template: "{{ er_oppstart }}"
+    then:
+      - action: input_boolean.turn_on
+        continue_on_error: true
+        target:
+          entity_id: input_boolean.webhome_oppstart_klar
+      - action: shell_command.webhome_oppstart_i_live
+        continue_on_error: true
+
+  # ─── Vent til varselet kan sendes ────────────────────────────────────────────
+  - alias: Steg 4-A – Vent før varsel
+    if:
+      - condition: template
+        value_template: "{{ er_oppstart and (io_vent_for_varsel_sek | int(0)) > 0 }}"
+    then:
+      - delay:
+          seconds: "{{ io_vent_for_varsel_sek | int(30) }}"
+
+  - alias: Steg 4-B – Vent til internett er oppe (maks 30 forsøk, 30 sekunder mellom)
+    if:
+      - condition: template
+        value_template: "{{ er_oppstart }}"
+    then:
+      - repeat:
+          sequence:
+            - action: shell_command.webhome_oppstart_nett
+              response_variable: nett_svar
+              continue_on_error: true
+            - variables:
+                nett_ok: "{{ nett_svar is mapping and nett_svar.stdout is defined and 'ja' in (nett_svar.stdout | string) }}"
+                nett_forsok: "{{ repeat.index }}"
+            - if:
+                - condition: template
+                  value_template: "{{ not nett_ok and repeat.index < 30 }}"
+              then:
+                - delay:
+                    seconds: 30
+          until:
+            - condition: template
+              value_template: "{{ nett_ok or repeat.index >= 30 }}"
+
+  # ─── Regn ut tidspunktene ────────────────────────────────────────────────────
+  # Klokken kan være feil rett etter et strømbrudd (maskiner uten klokkebatteri)
+  # og stilles når internett er oppe. Derfor regnes oppstartstidspunktet ut nå,
+  # fra maskinens oppetid, som ikke påvirkes av at klokken stilles.
+  - alias: Steg 5-A – Les maskinens oppetid nå
+    action: shell_command.webhome_oppstart_maskin_oppe
+    response_variable: oppe_svar
+    continue_on_error: true
+
+  - alias: Steg 5-B – Tidspunkter
+    variables:
+      naa_ts: "{{ as_timestamp(now()) | int }}"
+      maskin_oppe_naa_s: >-
+        {{ ((oppe_svar.stdout if (oppe_svar is mapping and oppe_svar.stdout is defined) else '') | string | trim) | int(0) }}
+      # Sekunder siden denne kjøringen startet (= siden Home Assistant startet)
+      siden_start_s: >-
+        {{ [maskin_oppe_naa_s - maskin_oppe_ved_start_s, 0] | max if (maskin_oppe_naa_s > 0 and maskin_oppe_ved_start_s > 0) else 0 }}
+      ha_startet_ts: "{{ naa_ts - siden_start_s }}"
+      maskin_startet_ts: "{{ (naa_ts - maskin_oppe_naa_s) if maskin_oppe_naa_s > 0 else 0 }}"
+
+  - alias: Steg 5-C – Hva slags stopp var det
+    variables:
+      forste_gang: "{{ i_live_ts == 0 }}"
+      # Merket teller bare når det er skrevet etter (eller rett rundt) siste «i live»
+      ryddig_stopp: "{{ stopp_ts > 0 and stopp_ts >= i_live_ts - 180 }}"
+      borte_fra_ts: "{{ stopp_ts if ryddig_stopp else i_live_ts }}"
+      # Maskinen har startet etter at Home Assistant sist var i gang
+      maskin_omstartet: "{{ maskin_startet_ts > 0 and borte_fra_ts > 0 and maskin_startet_ts > borte_fra_ts }}"
+      start_type: >-
+        {%- if forste_gang -%}forste
+        {%- elif ryddig_stopp -%}planlagt
+        {%- elif maskin_omstartet -%}strombrudd
+        {%- else -%}uventet
+        {%- endif -%}
+      er_uventet: "{{ start_type in ['strombrudd', 'uventet'] }}"
+
+  - alias: Steg 5-D – Tekst for tidsrommet
+    variables:
+      # Regnes fra hele minutter, slik at varigheten stemmer med klokkeslettene i teksten
+      borte_min: "{{ [(ha_startet_ts // 60) - (borte_fra_ts // 60), 0] | max if borte_fra_ts > 0 else 0 }}"
+      borte_varighet: >-
+        {%- if borte_min >= 60 -%}
+          {{ (borte_min // 60) }} t {{ (borte_min % 60) }} min
+        {%- else -%}
+          {{ borte_min }} min
+        {%- endif -%}
+      samme_dag: "{{ (borte_fra_ts | timestamp_custom('%d.%m.%Y')) == (ha_startet_ts | timestamp_custom('%d.%m.%Y')) }}"
+      borte_fra_tekst: "{{ borte_fra_ts | timestamp_custom('%H:%M' if samme_dag else '%-d.%-m. kl. %H:%M') }}"
+      borte_til_tekst: "{{ ha_startet_ts | timestamp_custom('%H:%M' if samme_dag else '%-d.%-m. kl. %H:%M') }}"
+      maskin_startet_tekst: "{{ maskin_startet_ts | timestamp_custom('%H:%M') if maskin_startet_ts > 0 else '' }}"
+
+  # ─── Uventede starter (ustabil strøm) ────────────────────────────────────────
+  - alias: Steg 6-A – Lagre denne uventede starten
+    if:
+      - condition: template
+        value_template: "{{ er_oppstart and er_uventet }}"
+    then:
+      - action: shell_command.webhome_oppstart_uventet
+        continue_on_error: true
+        data:
+          ts: "{{ ha_startet_ts | int(0) }}"
+
+  - alias: Steg 6-B – Tell uventede starter i tidsrommet
+    variables:
+      ustabil_fra_ts: "{{ ha_startet_ts - (io_ustabil_timer | int(24)) * 3600 }}"
+      uventet_i_tidsrom: >-
+        {{ (uventet_tidligere | select('ge', ustabil_fra_ts) | list) + ([ha_startet_ts] if er_uventet else []) }}
+      uventet_antall: "{{ uventet_i_tidsrom | count }}"
+      er_ustabil: "{{ io_ustabil_aktiv and er_uventet and uventet_antall >= (io_ustabil_antall | int(2)) }}"
+
+  # ─── Bygg og send oppstartsvarselet ──────────────────────────────────────────
+  - alias: Steg 7-A – Tittel
+    variables:
+      varsel_tittel: >-
+        {%- if start_type == 'strombrudd' -%}⚡ Startet etter strømbrudd eller uventet stopp
+        {%- elif start_type == 'uventet' -%}⚡ Startet etter uventet stopp
+        {%- elif start_type == 'planlagt' -%}🟢 Startet etter planlagt omstart
+        {%- else -%}🟢 Oppstartsvarsel er tatt i bruk
+        {%- endif -%}
+
+  - alias: Steg 7-B – Melding
+    variables:
+      varsel_melding: >-
+        {%- if start_type == 'strombrudd' -%}
+        Smarthuset har startet igjen etter at maskinen mistet strømmen eller stoppet uventet.
+
+
+        Borte fra ca. {{ borte_fra_tekst }} til {{ borte_til_tekst }} ({{ borte_varighet }}).{{ (' Maskinen startet ' ~ maskin_startet_tekst ~ '.') if maskin_startet_tekst else '' }}
+        {%- if io_oppfolging_aktiv %}
+
+
+        Om {{ io_oppfolging_minutter | int(15) }} minutter sjekkes det om alle enheter er tilbake.
+        {%- endif -%}
+        {%- elif start_type == 'uventet' -%}
+        Home Assistant stoppet uventet og har startet igjen. Maskinen hadde strøm hele tiden.
+
+
+        Borte fra ca. {{ borte_fra_tekst }} til {{ borte_til_tekst }} ({{ borte_varighet }}).
+        {%- if io_oppfolging_aktiv %}
+
+
+        Om {{ io_oppfolging_minutter | int(15) }} minutter sjekkes det om alle enheter er tilbake.
+        {%- endif -%}
+        {%- elif start_type == 'planlagt' -%}
+        Smarthuset er i gang igjen etter en planlagt omstart{{ ' av maskinen' if maskin_omstartet else '' }}. Alt fungerer normalt.
+
+
+        Borte fra {{ borte_fra_tekst }} til {{ borte_til_tekst }} ({{ borte_varighet }}).
+        {%- else -%}
+        Fra nå varsles det når smarthuset har startet etter strømbrudd, uventet stopp eller planlagt omstart.
+        {%- endif -%}
+      varsel_priority: "{{ (pushover_priority | int(1)) if er_uventet else (pushover_priority_planlagt | int(-1)) }}"
+      varsel_ttl_hours: "{{ (pushover_ttl_hours | int(168)) if er_uventet else (pushover_ttl_hours_planlagt | int(24)) }}"
+      send_oppstartsvarsel: "{{ er_oppstart and (er_uventet or io_send_planlagt) }}"
+
+  - alias: Steg 7-C – Send oppstartsvarsel
+    if:
+      - condition: template
+        value_template: "{{ send_oppstartsvarsel }}"
+    then:
+      - action: script.varsel_pushover_send_melding_webhome
+        continue_on_error: true
+        data:
+          title: "{{ varsel_tittel }}"
+          message: "{{ varsel_melding }}"
+          destination: "{{ pushover_destination }}"
+          priority: "{{ varsel_priority | int(0) }}"
+          ttl_hours: "{{ varsel_ttl_hours | int(168) }}"
+
+  # ─── Ustabil strøm ───────────────────────────────────────────────────────────
+  - alias: Steg 8-A – Ustabil strøm – bygg melding
+    variables:
+      ustabil_tittel: "⚡ Ustabil strøm – {{ uventet_antall }} uventede starter siste {{ io_ustabil_timer | int(24) }} timer"
+      ustabil_tider: >-
+        {%- set ns = namespace(l=[]) -%}
+        {%- for t in uventet_i_tidsrom | sort -%}
+          {%- set ns.l = ns.l + ['- ' ~ (t | timestamp_custom('%-d.%-m. kl. %H:%M'))] -%}
+        {%- endfor -%}
+        {{ ns.l | join('\n') }}
+      ustabil_melding: >-
+        Smarthuset har startet uventet {{ uventet_antall }} ganger på {{ io_ustabil_timer | int(24) }} timer. Det tyder på ustabil strøm, eller at maskinen har et problem.
+
+
+        Uventede starter:
+
+        {{ ustabil_tider }}
+
+  - alias: Steg 8-B – Ustabil strøm – send varsel
+    if:
+      - condition: template
+        value_template: "{{ er_oppstart and er_ustabil }}"
+    then:
+      - action: script.varsel_pushover_send_melding_webhome
+        continue_on_error: true
+        data:
+          title: "{{ ustabil_tittel }}"
+          message: "{{ ustabil_melding }}"
+          destination: "{{ pushover_destination }}"
+          priority: "{{ io_ustabil_priority | int(1) }}"
+          ttl_hours: "{{ pushover_ttl_hours | int(168) }}"
+
+  # ─── Varsling ved manuell kjøring ────────────────────────────────────────────
+  - alias: Steg 9 – Varsling ved manuell kjøring (valgfri)
+    if:
+      - condition: template
+        value_template: "{{ is_manual_run }}"
+    then:
+      - if:
+          - condition: template
+            value_template: "{{ io_varsel_ved_manuell_kjoring }}"
+        then:
+          - action: script.varsel_pushover_send_melding_webhome
+            continue_on_error: true
+            data:
+              title: "🔔 WebHome Oppstart (manuell kjøring)"
+              message: |-
+                Sist i live: {{ (i_live_ts | timestamp_custom('%-d.%-m. kl. %H:%M')) if i_live_ts > 0 else 'ikke skrevet ennå' }}
+                Maskinen startet: {{ (maskin_startet_ts | timestamp_custom('%-d.%-m. kl. %H:%M')) if maskin_startet_ts > 0 else 'ukjent' }}
+                Uventede starter siste {{ io_ustabil_timer | int(24) }} timer: {{ uventet_tidligere | select('ge', ustabil_fra_ts) | list | count }}
+                «I live» skrives: {{ 'ja' if is_state('input_boolean.webhome_oppstart_klar', 'on') else 'nei' }}
+              destination: "{{ pushover_destination }}"
+              priority: 0
+              ttl_hours: "{{ pushover_ttl_hours | int(168) }}"
+      - stop: Manuell kjøring er ferdig
+
+  # ─── Oppfølging: enheter som ikke kom tilbake ────────────────────────────────
+  - alias: Steg 10-A – Skal enhetene sjekkes
+    variables:
+      kjor_oppfolging: "{{ er_oppstart and er_uventet and io_oppfolging_aktiv }}"
+      oppfolging_vent_s: "{{ [(io_oppfolging_minutter | int(15)) * 60 - siden_start_s, 0] | max }}"
+
+  - alias: Steg 10-B – Stopp her når enhetene ikke skal sjekkes
+    if:
+      - condition: template
+        value_template: "{{ not kjor_oppfolging }}"
+    then:
+      - stop: Ingen oppfølging etter denne oppstarten
+
+  - alias: Steg 10-C – Vent til enhetene har hatt tid til å komme tilbake
+    delay:
+      seconds: "{{ oppfolging_vent_s | int(0) }}"
+
+  - alias: Steg 11-A – Finn enheter der alt er utilgjengelig
+    variables:
+      enheter_borte_id: >-
+        {%- set ns = namespace(ut=[]) -%}
+        {%- set kandidater = states | selectattr('state', 'eq', 'unavailable') | map(attribute='entity_id') | map('device_id') | reject('none') | unique | list -%}
+        {%- for d in kandidater -%}
+          {%- set tilstander = expand(device_entities(d)) | map(attribute='state') | list -%}
+          {%- if tilstander | count > 0 and tilstander | reject('eq', 'unavailable') | list | count == 0 -%}
+            {%- set ns.ut = ns.ut + [d] -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {{ ns.ut }}
+
+  - alias: Steg 11-B – Ta bort enheter som holdes utenfor, og hent navn
+    variables:
+      enheter_borte_navn: >-
+        {%- set ns = namespace(ut=[]) -%}
+        {%- set tekst = io_oppfolging_ignorer_tekst | default('', true) | string | trim | lower -%}
+        {%- set utenfor = io_oppfolging_ignorer_enheter if (io_oppfolging_ignorer_enheter is iterable and io_oppfolging_ignorer_enheter is not string) else [] -%}
+        {%- for d in enheter_borte_id -%}
+          {%- set navn = (device_attr(d, 'name_by_user') or device_attr(d, 'name') or d) | string -%}
+          {%- if d not in utenfor and device_attr(d, 'disabled_by') is none and not (tekst != '' and tekst in (navn | lower)) -%}
+            {%- set ns.ut = ns.ut + [navn] -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {{ ns.ut | unique | sort }}
+      enheter_borte_antall: "{{ enheter_borte_navn | count }}"
+
+  - alias: Steg 11-C – Bygg varsel
+    variables:
+      oppfolging_tittel: >-
+        {%- if enheter_borte_antall == 1 -%}
+          🔴 {{ enheter_borte_navn[0] }} kom ikke tilbake
+        {%- else -%}
+          🔴 {{ enheter_borte_antall }} enheter kom ikke tilbake
+        {%- endif -%}
+      oppfolging_linjer: >-
+        {%- set ns = namespace(l=[]) -%}
+        {%- for n in enheter_borte_navn[:25] -%}
+          {%- set ns.l = ns.l + ['- ' ~ n] -%}
+        {%- endfor -%}
+        {%- if enheter_borte_antall > 25 -%}
+          {%- set ns.l = ns.l + ['- og ' ~ (enheter_borte_antall - 25) ~ ' til'] -%}
+        {%- endif -%}
+        {{ ns.l | join('\n') }}
+      oppfolging_melding: >-
+        Fortsatt utilgjengelig {{ io_oppfolging_minutter | int(15) }} minutter etter at smarthuset startet {{ 'etter strømbrudd eller uventet stopp' if start_type == 'strombrudd' else 'etter uventet stopp' }}:
+
+        {{ oppfolging_linjer }}
+
+  - alias: Steg 11-D – Send varsel om enheter som ikke kom tilbake
+    if:
+      - condition: template
+        value_template: "{{ enheter_borte_antall > 0 }}"
+    then:
+      - action: script.varsel_pushover_send_melding_webhome
+        continue_on_error: true
+        data:
+          title: "{{ oppfolging_tittel }}"
+          message: "{{ oppfolging_melding }}"
+          destination: "{{ pushover_destination }}"
+          priority: "{{ io_oppfolging_priority | int(1) }}"
+          ttl_hours: "{{ pushover_ttl_hours | int(168) }}"

@@ -255,6 +255,22 @@ Detaljert funksjonsbeskrivelse:
 
 ---
 
+### webhome_oppstart.yaml — WebHome - Oppstart
+
+Varsler når Home Assistant har startet, og sier hvorfor den var borte. Én automasjon per Home Assistant:
+
+- **Uventet stopp:** «⚡ Startet etter strømbrudd eller uventet stopp» (rødt), med «Borte fra ca. 08:24 til 08:38 (14 min)».
+- **Planlagt omstart:** «🟢 Startet etter planlagt omstart» (lav prioritet).
+- **Oppfølging:** 15 minutter etter en uventet start sendes en liste over enheter som fortsatt er utilgjengelige.
+- **Ustabil strøm:** rødt varsel ved to eller flere uventede starter på 24 timer.
+
+Varselet sendes først når internett er oppe igjen. Trenger pakken [packages/webhome_oppstart.yaml](./packages/webhome_oppstart.yaml).
+
+Detaljert funksjonsbeskrivelse:
+- [README_webhome_oppstart.md](./README_webhome_oppstart.md)
+
+---
+
 ## Script blueprints
 
 ### varsel_pushover.yaml — Varsel - Pushover Send Melding
