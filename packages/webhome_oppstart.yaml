@@ -1,0 +1,74 @@
+# WebHome – Oppstart – det blueprinten trenger i Home Assistant
+#   blueprints/automation/webhome_oppstart.yaml
+#
+# Bruk:
+#   1. Kopier denne filen til /config/packages/webhome_oppstart.yaml
+#   2. Sørg for at packages er aktivert i configuration.yaml:
+#        homeassistant:
+#          packages: !include_dir_named packages
+#   3. Start Home Assistant på nytt.
+#
+# Navnene under er hardkodet i webhome_oppstart.yaml og må ikke endres.
+#
+# Hvorfor filer og ikke vanlige hjelpere: Home Assistant lagrer verdien på
+# hjelpere til disk bare hvert 15. minutt. Etter et strømbrudd ville en hjelper
+# derfor vist et tidspunkt som kan være et kvarter for gammelt. En liten fil
+# skrives med en gang og er riktig på minuttet.
+#
+# Filene ligger i /config (skjulte, navnet begynner med punktum):
+#   .webhome_oppstart_i_live   tidspunktet HA sist var i gang (skrives hvert minutt)
+#   .webhome_oppstart_stopp    finnes bare når HA ble stoppet ryddig
+#   .webhome_oppstart_uventet  tidspunktene for de siste 20 uventede startene
+#
+# Versjon: 2026.12.00
+
+input_boolean:
+  # Er AV ved hver oppstart (initial: false) og slås PÅ av automasjonen når den
+  # har lest filene. Så lenge den er AV skrives ikke «i live», slik at tidspunktet
+  # fra før stoppen ikke blir overskrevet før det er lest.
+  webhome_oppstart_klar:
+    name: WebHome - Oppstart klar
+    icon: mdi:power-plug-outline
+    initial: false
+
+shell_command:
+  # Skrives via en midlertidig fil, så et strømbrudd midt i skrivingen ikke gir tom fil.
+  webhome_oppstart_i_live: 'date +%s > /config/.webhome_oppstart_i_live.ny && mv -f /config/.webhome_oppstart_i_live.ny /config/.webhome_oppstart_i_live'
+  webhome_oppstart_stopp: 'date +%s > /config/.webhome_oppstart_stopp'
+  # Leser alt automasjonen trenger ved oppstart, og fjerner merket for ryddig stopp.
+  webhome_oppstart_les: >-
+    echo "i_live=$(cat /config/.webhome_oppstart_i_live 2>/dev/null)";
+    echo "stopp=$(cat /config/.webhome_oppstart_stopp 2>/dev/null)";
+    echo "maskin_oppe_s=$(cut -d. -f1 /proc/uptime)";
+    echo "uventet=$(tail -n 20 /config/.webhome_oppstart_uventet 2>/dev/null | tr '\n' ' ')";
+    rm -f /config/.webhome_oppstart_stopp
+  # Sekunder siden maskinen startet. Påvirkes ikke av at klokken stilles etter oppstart.
+  webhome_oppstart_maskin_oppe: 'cut -d. -f1 /proc/uptime'
+  # Legger tidspunktet for en uventet start (feltet «ts») til i listen, og beholder de 20 siste.
+  # Kommandoen har et felt, og kjøres derfor uten skall av Home Assistant. Derfor «sh -c».
+  webhome_oppstart_uventet: >-
+    sh -c '{ tail -n 19 /config/.webhome_oppstart_uventet 2>/dev/null; echo "$0"; } > /config/.webhome_oppstart_uventet.ny
+    && mv -f /config/.webhome_oppstart_uventet.ny /config/.webhome_oppstart_uventet' {{ ts | int(0) }}
+  # Skriver «ja» når Pushover kan nås (internett er oppe igjen etter strømbrudd), ellers «nei».
+  # Returnerer alltid 0, så ventingen ikke gir feil i loggen.
+  webhome_oppstart_nett: 'curl -s -m 8 -o /dev/null https://api.pushover.net/ && echo ja || echo nei'
+
+template:
+  # Skriver «i live» hvert minutt. Ligger her og ikke i automasjonen, slik at
+  # automasjonen bare får spor (traces) når Home Assistant starter eller stopper.
+  - triggers:
+      - trigger: time_pattern
+        minutes: "/1"
+    actions:
+      - if:
+          - condition: state
+            entity_id: input_boolean.webhome_oppstart_klar
+            state: "on"
+        then:
+          - action: shell_command.webhome_oppstart_i_live
+    sensor:
+      - name: WebHome - Oppstart sist i live
+        unique_id: webhome_oppstart_sist_i_live
+        icon: mdi:heart-pulse
+        device_class: timestamp
+        state: "{{ now() if is_state('input_boolean.webhome_oppstart_klar', 'on') else none }}"
