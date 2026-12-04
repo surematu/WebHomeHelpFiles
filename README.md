@@ -260,7 +260,7 @@ Detaljert funksjonsbeskrivelse:
 Varsler når Home Assistant har startet, og sier hvorfor den var borte. Én automasjon per Home Assistant:
 
 - **Uventet stopp:** «⚡ Startet etter strømbrudd eller uventet stopp» (rødt), med «Borte fra ca. 08:24 til 08:38 (14 min)».
-- **Planlagt omstart:** «🟢 Startet etter planlagt omstart» (lav prioritet).
+- **Planlagt omstart:** «🟢 Startet etter planlagt omstart» (rødt, kommer på SMS som varselet om at anlegget ble stoppet).
 - **Oppfølging:** 15 minutter etter en uventet start sendes en liste over enheter som fortsatt er utilgjengelige.
 - **Ustabil strøm:** rødt varsel ved to eller flere uventede starter på 24 timer.
 

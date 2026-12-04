@@ -5,7 +5,7 @@
 Varsler når Home Assistant har startet, og sier hvorfor den var borte. Én automasjon per Home Assistant:
 
 - **Uventet stopp:** «⚡ Startet etter strømbrudd eller uventet stopp» (rødt), med «Borte fra ca. 08:24 til 08:38 (14 min)».
-- **Planlagt omstart:** «🟢 Startet etter planlagt omstart» (lav prioritet).
+- **Planlagt omstart:** «🟢 Startet etter planlagt omstart» (rødt, kommer på SMS som varselet om at anlegget ble stoppet).
 - **Oppfølging:** 15 minutter etter en uventet start sendes en liste over enheter som fortsatt er utilgjengelige.
 - **Ustabil strøm:** rødt varsel ved to eller flere uventede starter på 24 timer.
 
@@ -14,7 +14,7 @@ Varselet sendes først når internett er oppe igjen. Trenger pakken [packages/we
 ## 2. Eksempler på bruk
 
 - **Strømbrudd om natten:** strømmen går 02:10 og kommer tilbake 02:40. Når ruteren er oppe igjen, kommer «⚡ Startet etter strømbrudd eller uventet stopp – Borte fra ca. 02:10 til 02:42 (32 min)». Et kvarter senere kommer «🔴 Varmepumpe kom ikke tilbake» hvis varmepumpen fortsatt er utilgjengelig.
-- **Oppdatering av Home Assistant:** WebHome oppdaterer og starter på nytt. Kunden får «🟢 Startet etter planlagt omstart» uten lyd.
+- **Oppdatering av Home Assistant:** WebHome oppdaterer og starter på nytt. Varselet om omstart er rødt, og «🟢 Startet etter planlagt omstart» kommer også rødt når anlegget er oppe igjen. Da havner «går ned» og «oppe igjen» i samme liste og på SMS.
 - **Sikring som slår ut flere ganger:** to strømbrudd samme døgn gir i tillegg «⚡ Ustabil strøm – 2 uventede starter siste 24 timer».
 - **Home Assistant krasjer:** maskinen har strøm, men Home Assistant stopper og startes på nytt. Varselet heter da «⚡ Startet etter uventet stopp» og sier at maskinen hadde strøm hele tiden.
 
@@ -70,7 +70,7 @@ Den sender en kort status (sist i live, når maskinen startet, antall uventede s
 |---|---:|---|
 | **Pushover destination (valgfri)** | pushover | Trengs normalt ikke å justeres. Ved flere ulike grupper kan denne justeres slik at den blir sendt ulikt. |
 | **Pushover priority** | 1 | Gjelder varsel etter strømbrudd eller uventet stopp. −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd), 1 (Høy prioritet, rødt varsel, omgår stilleperiode), 2 (nødvarsel som gjentas til det bekreftes). |
-| **Pushover priority - planlagt omstart** | −1 | Samme skala. Standard er varsling uten lyd. |
+| **Pushover priority - planlagt omstart** | 1 | Samme skala. Bør være lik prioriteten på varselet som sendes når Home Assistant stoppes, slik at «oppe igjen» kommer samme sted som «går ned». |
 | **Levetid varsel (timer)** | 168 | Hvor lenge skal varslet være synlig før det forsvinner? Verdien i Pushover-pakken er i sekunder, så scriptet regner om fra timer til sekunder. |
 | **Levetid varsel - planlagt omstart (timer)** | 24 | Hvor lenge varselet etter planlagt omstart er synlig. |
 | **Send varsel ved manuell kjøring** | På | Sett til true for å sende varsel når automasjonen kjøres manuelt. Sett til false for å ikke sende varsel ved manuell kjøring. |
@@ -127,7 +127,7 @@ Varsling er aktiv som standard.
 >
 > Borte fra ca. 08:24 til 08:26 (2 min).
 
-**Planlagt omstart** (uten lyd, forsvinner etter 1 dag)
+**Planlagt omstart** (rødt, forsvinner etter 1 dag)
 > 🟢 Startet etter planlagt omstart
 > Smarthuset er i gang igjen etter en planlagt omstart. Alt fungerer normalt.
 >
