@@ -7,7 +7,8 @@ blueprint:
     - Uventet stopp: «⚡ Startet etter strømbrudd eller uventet stopp» (rødt), med
       «Borte fra ca. 08:24 til 08:38 (14 min)». Hadde maskinen strøm hele tiden,
       blir tittelen «⚡ Startet etter uventet stopp».
-    - Planlagt omstart: «🟢 Startet etter planlagt omstart» (lav prioritet).
+    - Planlagt omstart: «🟢 Startet etter planlagt omstart» (rødt, slik at den
+      kommer på SMS på lik linje med varselet om at anlegget ble stoppet).
     - Oppfølging: valgt antall minutter (standard 15) etter en uventet start
       sendes en liste over enheter som fortsatt er utilgjengelige.
     - Ustabil strøm: rødt varsel ved to eller flere uventede starter på 24 timer.
@@ -31,7 +32,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_webhome_oppstart.md
 
-    Blueprint versjon: 2026.12.00
+    Blueprint versjon: 2026.12.01
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/webhome_oppstart.yaml
@@ -208,10 +209,12 @@ blueprint:
         pushover_priority_planlagt:
           name: Pushover priority - planlagt omstart
           description: >
+            Bør være lik prioriteten på varselet som sendes når Home Assistant
+            stoppes, slik at «oppe igjen» kommer samme sted som «går ned».
             −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd),
             1 (Høy prioritet, rødt varsel, omgår stilleperiode),
             2 (nødvarsel som gjentas til det bekreftes).
-          default: -1
+          default: 1
           selector:
             number:
               min: -2
@@ -487,7 +490,9 @@ actions:
         {%- else -%}
         Fra nå varsles det når smarthuset har startet etter strømbrudd, uventet stopp eller planlagt omstart.
         {%- endif -%}
-      varsel_priority: "{{ (pushover_priority | int(1)) if er_uventet else (pushover_priority_planlagt | int(-1)) }}"
+      # Første oppstart etter installasjon er bare en kvittering og sendes alltid uten lyd
+      varsel_priority: >-
+        {{ (pushover_priority | int(1)) if er_uventet else ((pushover_priority_planlagt | int(1)) if start_type == 'planlagt' else -1) }}
       varsel_ttl_hours: "{{ (pushover_ttl_hours | int(168)) if er_uventet else (pushover_ttl_hours_planlagt | int(24)) }}"
       send_oppstartsvarsel: "{{ er_oppstart and (er_uventet or io_send_planlagt) }}"
 

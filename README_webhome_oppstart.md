@@ -5,7 +5,7 @@
 Varsler når Home Assistant har startet, og sier hvorfor den var borte. Én automasjon per Home Assistant:
 
 - **Uventet stopp:** «⚡ Startet etter strømbrudd eller uventet stopp» (rødt), med «Borte fra ca. 08:24 til 08:38 (14 min)».
-- **Planlagt omstart:** «🟢 Startet etter planlagt omstart» (lav prioritet).
+- **Planlagt omstart:** «🟢 Startet etter planlagt omstart» (rødt, kommer på SMS som varselet om at anlegget ble stoppet).
 - **Oppfølging:** 15 minutter etter en uventet start sendes en liste over enheter som fortsatt er utilgjengelige.
 - **Ustabil strøm:** rødt varsel ved to eller flere uventede starter på 24 timer.
 
@@ -14,7 +14,7 @@ Varselet sendes først når internett er oppe igjen. Trenger pakken [packages/we
 ## 2. Eksempler på bruk
 
 - **Strømbrudd om natten:** strømmen går 02:10 og kommer tilbake 02:40. Når ruteren er oppe igjen, kommer «⚡ Startet etter strømbrudd eller uventet stopp – Borte fra ca. 02:10 til 02:42 (32 min)». Et kvarter senere kommer «🔴 Varmepumpe kom ikke tilbake» hvis varmepumpen fortsatt er utilgjengelig.
-- **Oppdatering av Home Assistant:** WebHome oppdaterer og starter på nytt. Kunden får «🟢 Startet etter planlagt omstart» uten lyd.
+- **Oppdatering av Home Assistant:** WebHome oppdaterer og starter på nytt. Varselet om omstart er rødt, og «🟢 Startet etter planlagt omstart» kommer også rødt når anlegget er oppe igjen. Da havner «går ned» og «oppe igjen» i samme liste og på SMS.
 - **Sikring som slår ut flere ganger:** to strømbrudd samme døgn gir i tillegg «⚡ Ustabil strøm – 2 uventede starter siste 24 timer».
 - **Home Assistant krasjer:** maskinen har strøm, men Home Assistant stopper og startes på nytt. Varselet heter da «⚡ Startet etter uventet stopp» og sier at maskinen hadde strøm hele tiden.
 
@@ -70,7 +70,7 @@ Den sender en kort status (sist i live, når maskinen startet, antall uventede s
 |---|---:|---|
 | **Pushover destination (valgfri)** | pushover | Trengs normalt ikke å justeres. Ved flere ulike grupper kan denne justeres slik at den blir sendt ulikt. |
 | **Pushover priority** | 1 | Gjelder varsel etter strømbrudd eller uventet stopp. −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd), 1 (Høy prioritet, rødt varsel, omgår stilleperiode), 2 (nødvarsel som gjentas til det bekreftes). |
-| **Pushover priority - planlagt omstart** | −1 | Samme skala. Standard er varsling uten lyd. |
+| **Pushover priority - planlagt omstart** | 1 | Samme skala. Bør være lik prioriteten på varselet som sendes når Home Assistant stoppes, slik at «oppe igjen» kommer samme sted som «går ned». |
 | **Levetid varsel (timer)** | 168 | Hvor lenge skal varslet være synlig før det forsvinner? Verdien i Pushover-pakken er i sekunder, så scriptet regner om fra timer til sekunder. |
 | **Levetid varsel - planlagt omstart (timer)** | 24 | Hvor lenge varselet etter planlagt omstart er synlig. |
 | **Send varsel ved manuell kjøring** | På | Sett til true for å sende varsel når automasjonen kjøres manuelt. Sett til false for å ikke sende varsel ved manuell kjøring. |
@@ -127,7 +127,7 @@ Varsling er aktiv som standard.
 >
 > Borte fra ca. 08:24 til 08:26 (2 min).
 
-**Planlagt omstart** (uten lyd, forsvinner etter 1 dag)
+**Planlagt omstart** (rødt, forsvinner etter 1 dag)
 > 🟢 Startet etter planlagt omstart
 > Smarthuset er i gang igjen etter en planlagt omstart. Alt fungerer normalt.
 >
@@ -150,11 +150,102 @@ Varsling er aktiv som standard.
 **Første oppstart etter installasjon** (uten lyd)
 > 🟢 Oppstartsvarsel er tatt i bruk
 
+### 8.1 Eksempler: hva som kommer i ulike situasjoner
+
+Varsler kommer fra to steder:
+
+- **HA** = denne automasjonen i Home Assistant. Den vet *hvorfor* anlegget var borte.
+- **Portalen** = WebHome sin overvåkning utenfra (Cloudflare, `webhome-tunnelvakt`). Den vet *at* anlegget ikke kunne nås, også når Home Assistant er uten strøm.
+
+Eksemplene gjelder et anlegg med 15 minutters ventetid i portalen. «Pri» er Pushover-prioritet: 1 er rødt og gir SMS, 0 er vanlig varsel, −1 er uten lyd. Røde varsler i samme 10-minutters runde samles til én SMS.
+
+Varselet «🛑 Restart» sendes av en lokal automasjon på hvert anlegg når Home Assistant stoppes ryddig. Det er ikke en del av dette blueprintet.
+
+**Eksempel 1 – Planlagt omstart, 3 minutter**
+
+| Kl. | Fra | Varsel | Pri |
+|---|---|---|---:|
+| 10:00 | HA (lokal) | 🛑 Restart – «Vi utfører vedlikehold og testing. Server blir restart og alle funksjoner vil stoppe å fungere inntill vi får drift igjen.» | 1 |
+| 10:03 | HA | 🟢 Startet etter planlagt omstart – «Smarthuset er i gang igjen etter en planlagt omstart. Alt fungerer normalt. Borte fra 10:00 til 10:03 (3 min).» | 1 |
+
+Portalen sier ingenting, fordi anlegget var borte i under 5 minutter. «Går ned» og «oppe igjen» er begge røde og kommer på SMS.
+
+**Eksempel 2 – Oppdatering som tar 8 minutter**
+
+| Kl. | Fra | Varsel | Pri |
+|---|---|---|---:|
+| 10:00 | HA (lokal) | 🛑 Restart | 1 |
+| 10:08 | Portalen | 🟡 Var offline 10:00–10:08 (8 min) – «WebHome-portalen fikk ikke kontakt med ditt smarthus en kort stund, og har kontakt igjen. Du trenger ikke gjøre noe. …» | 0 |
+| 10:08 | HA | 🟢 Startet etter planlagt omstart – «… Borte fra 10:00 til 10:08 (8 min).» | 1 |
+
+**Eksempel 3 – Strømbrudd på 11 minutter** (JanTon 3.12.2026)
+
+| Kl. | Fra | Varsel | Pri |
+|---|---|---|---:|
+| 08:23 | – | Strømmen går. Ingen kan varsle | |
+| 08:38 | Portalen | 🟡 Var offline 08:24–08:38 (14 min) – «… Portalen var uten kontakt 3.12. kl. 08:24 – 3.12. kl. 08:38 (14m).» | 0 |
+| 08:48 | HA | ⚡ Startet etter strømbrudd eller uventet stopp – «Smarthuset har startet igjen etter at maskinen mistet strømmen eller stoppet uventet. Borte fra ca. 08:23 til 08:47 (24 min). Maskinen startet 08:34. Om 15 minutter sjekkes det om alle enheter er tilbake.» | 1 |
+| 09:02 | HA | 🔴 Varmepumpe kom ikke tilbake – «Fortsatt utilgjengelig 15 minutter etter at smarthuset startet etter strømbrudd eller uventet stopp: - Varmepumpe» (bare når noe mangler) | 1 |
+
+Tidsrommene er ulike fordi de måler ulike ting. Portalen måler når anlegget svarer utenfra. HA måler fra den sist var i gang til den er ferdig startet.
+
+**Eksempel 4 – Strømbrudd på 40 minutter**
+
+| Kl. | Fra | Varsel | Pri |
+|---|---|---|---:|
+| 02:10 | – | Strømmen går | |
+| 02:25 | Portalen | 🔴 OFFLINE status – «WebHome-portalen klarer ikke å opprette kontakt med ditt smarthus via internett. Dette betyr kun at portalen ikke klarer å nå utstyret ditt fra internett. … Portalen mistet kontakt 4.12. kl. 02:10.» | 1 |
+| 02:53 | Portalen | 🟢 ONLINE status – «WebHome-portalen har fått kontakt med ditt smarthus igjen. Portalen var uten kontakt 4.12. kl. 02:10 – 4.12. kl. 02:53 (43m).» | 1 |
+| 02:55 | HA | ⚡ Startet etter strømbrudd eller uventet stopp – «… Borte fra ca. 02:10 til 02:54 (44 min). Maskinen startet 02:50. …» | 1 |
+| 03:09 | HA | 🔴 2 enheter kom ikke tilbake – «… - Varmepumpe - Varmtvann (Bad Utleie)» (bare når noe mangler) | 1 |
+
+**Eksempel 5 – Nytt strømbrudd samme dag**
+
+Som eksempel 3, og i tillegg samtidig med ⚡-varselet:
+
+| Kl. | Fra | Varsel | Pri |
+|---|---|---|---:|
+| 14:03 | HA | ⚡ Ustabil strøm – 2 uventede starter siste 24 timer – «Smarthuset har startet uventet 2 ganger på 24 timer. Det tyder på ustabil strøm, eller at maskinen har et problem. Uventede starter: - 3.12. kl. 08:47 - 3.12. kl. 14:02» | 1 |
+
+**Eksempel 6 – Bare internett er borte** (Home Assistant går hele tiden)
+
+| Varighet | Fra | Varsel | Pri |
+|---|---|---|---:|
+| 3 min | – | Ingenting | |
+| 7 min | Portalen | 🟡 Var offline 12:00–12:07 (7 min) | 0 |
+| 20 min | Portalen | 🔴 OFFLINE status etter 15 minutter, og 🟢 ONLINE status når kontakten er tilbake | 1 + 1 |
+
+HA sier ingenting, fordi den aldri stoppet.
+
+**Eksempel 7 – Home Assistant krasjer, maskinen har strøm**
+
+| Kl. | Fra | Varsel | Pri |
+|---|---|---|---:|
+| 16:00 | – | Home Assistant stopper uten forvarsel | |
+| 16:04 | HA | ⚡ Startet etter uventet stopp – «Home Assistant stoppet uventet og har startet igjen. Maskinen hadde strøm hele tiden. Borte fra ca. 16:00 til 16:04 (4 min). Om 15 minutter sjekkes det om alle enheter er tilbake.» | 1 |
+| 16:19 | HA | 🔴 enheter kom ikke tilbake (bare når noe mangler) | 1 |
+
+**Oversikt**
+
+| Varsel | Fra | Når | Pri |
+|---|---|---|---:|
+| 🛑 Restart | HA (lokal) | Home Assistant stoppes ryddig | 1 |
+| 🟢 Startet etter planlagt omstart | HA | Startet etter ryddig stopp | 1 |
+| ⚡ Startet etter strømbrudd eller uventet stopp | HA | Startet, stoppen var uventet, maskinen startet på nytt | 1 |
+| ⚡ Startet etter uventet stopp | HA | Som over, men maskinen hadde strøm | 1 |
+| 🔴 N enheter kom ikke tilbake | HA | 15 minutter etter uventet start, bare når noe mangler | 1 |
+| ⚡ Ustabil strøm | HA | To eller flere uventede starter på 24 timer | 1 |
+| 🟡 Var offline 08:24–08:38 (14 min) | Portalen | Kontakt igjen etter 5–15 minutter | 0 |
+| 🔴 OFFLINE status | Portalen | Uten kontakt i 15 minutter | 1 |
+| 🟢 ONLINE status | Portalen | Kontakt igjen etter et OFFLINE-varsel | 1 |
+
+Tekstene fra portalen ligger i Cloudflare-workeren `webhome-tunnelvakt` (versjon 2.2 per 4.12.2026), ikke i dette repoet. Endres de der, må eksemplene her oppdateres.
+
 ## 9. Annet
 
 - Automasjonen skal ligge i kategorien **WebHome_Default** og ha etiketten **WebHome_Default** (svart, `mdi:cog`), og hete **WebHome (Oppstart)**.
 - Den erstatter lokale automasjoner som sender «🟢 Online – Alt fungerer normalt» ved oppstart. De skal skrus av eller slettes der de finnes, ellers kommer det to varsler.
-- Kort nedetid sett utenfra varsles av WebHome sin overvåkning i Cloudflare («🟡 Var offline 08:24–08:38 (14 min)»). De to varslene utfyller hverandre: det ene sier at anlegget var utilgjengelig, det andre sier hvorfor.
+- Nedetid sett utenfra varsles av WebHome-portalen (Cloudflare). De to utfyller hverandre: portalen sier at anlegget ikke kunne nås, denne automasjonen sier hvorfor. Se eksemplene i 8.1.
 - «WebHome (WatchDog)» venter 6 minutter etter oppstart før den retter termostater. Den er uavhengig av denne automasjonen.
 
 ## 10. Avansert
