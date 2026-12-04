@@ -30,7 +30,7 @@ Home Assistant noterer hvert minutt at den er i gang. Stoppen skjedde derfor inn
 Ruteren bruker ofte lengre tid på å starte enn Home Assistant. Varselet venter til internett virker. Tidspunktene i varselet er likevel riktige.
 
 **Hvorfor fikk jeg ikke varsel mens strømmen var borte?**
-Uten strøm kan ikke Home Assistant sende noe. Varsel mens anlegget er borte kommer fra WebHome sin overvåkning («🔴 OFFLINE status»), som følger med utenfra.
+Uten strøm kan ikke Home Assistant sende noe. Varsel mens anlegget er borte kommer fra WebHome sin overvåkning («🔴 OFFLINE – WebHome når ikke smarthuset»), som følger med utenfra.
 
 **Hva er «enheter som ikke kom tilbake»?**
 Enheter der alt fortsatt er utilgjengelig 15 minutter etter oppstart, for eksempel en varmepumpe som ikke har koblet seg til nettet igjen. Er alle tilbake, kommer det ikke noe varsel.
@@ -175,7 +175,7 @@ Portalen sier ingenting, fordi anlegget var borte i under 5 minutter. «Går ned
 | Kl. | Fra | Varsel | Pri |
 |---|---|---|---:|
 | 10:00 | HA (lokal) | 🛑 Restart | 1 |
-| 10:08 | Portalen | 🟡 Var offline 10:00–10:08 (8 min) – «WebHome-portalen fikk ikke kontakt med ditt smarthus en kort stund, og har kontakt igjen. Du trenger ikke gjøre noe. …» | 0 |
+| 10:08 | Portalen | 🟡 WebHome fikk ikke kontakt 10:00–10:08 (8 min) – «WebHome fikk ikke kontakt med smarthuset ditt en kort stund, og har kontakt igjen. Du trenger ikke gjøre noe. … Uten kontakt 4.12. kl. 10:00 – 4.12. kl. 10:08 (8m).» | 0 |
 | 10:08 | HA | 🟢 Startet etter planlagt omstart – «… Borte fra 10:00 til 10:08 (8 min).» | 1 |
 
 **Eksempel 3 – Strømbrudd på 11 minutter** (JanTon 3.12.2026)
@@ -183,7 +183,7 @@ Portalen sier ingenting, fordi anlegget var borte i under 5 minutter. «Går ned
 | Kl. | Fra | Varsel | Pri |
 |---|---|---|---:|
 | 08:23 | – | Strømmen går. Ingen kan varsle | |
-| 08:38 | Portalen | 🟡 Var offline 08:24–08:38 (14 min) – «… Portalen var uten kontakt 3.12. kl. 08:24 – 3.12. kl. 08:38 (14m).» | 0 |
+| 08:38 | Portalen | 🟡 WebHome fikk ikke kontakt 08:24–08:38 (14 min) – «… Uten kontakt 3.12. kl. 08:24 – 3.12. kl. 08:38 (14m).» | 0 |
 | 08:48 | HA | ⚡ Startet etter strømbrudd eller uventet stopp – «Smarthuset har startet igjen etter at maskinen mistet strømmen eller stoppet uventet. Borte fra ca. 08:23 til 08:47 (24 min). Maskinen startet 08:34. Om 15 minutter sjekkes det om alle enheter er tilbake.» | 1 |
 | 09:02 | HA | 🔴 Varmepumpe kom ikke tilbake – «Fortsatt utilgjengelig 15 minutter etter at smarthuset startet etter strømbrudd eller uventet stopp: - Varmepumpe» (bare når noe mangler) | 1 |
 
@@ -194,8 +194,8 @@ Tidsrommene er ulike fordi de måler ulike ting. Portalen måler når anlegget s
 | Kl. | Fra | Varsel | Pri |
 |---|---|---|---:|
 | 02:10 | – | Strømmen går | |
-| 02:25 | Portalen | 🔴 OFFLINE status – «WebHome-portalen klarer ikke å opprette kontakt med ditt smarthus via internett. Dette betyr kun at portalen ikke klarer å nå utstyret ditt fra internett. … Portalen mistet kontakt 4.12. kl. 02:10.» | 1 |
-| 02:53 | Portalen | 🟢 ONLINE status – «WebHome-portalen har fått kontakt med ditt smarthus igjen. Portalen var uten kontakt 4.12. kl. 02:10 – 4.12. kl. 02:53 (43m).» | 1 |
+| 02:25 | Portalen | 🔴 OFFLINE – WebHome når ikke smarthuset – «WebHome klarer ikke å nå smarthuset ditt via internett. Dette betyr kun at vi ikke når utstyret ditt utenfra. Hvis det bare er internettlinjen som er nede skal det meste fungere lokalt, og på skjermer i huset ditt. … WebHome mistet kontakten 4.12. kl. 02:10.» | 1 |
+| 02:53 | Portalen | 🟢 ONLINE – WebHome får kontakt igjen – «WebHome får kontakt med smarthuset ditt igjen. Uten kontakt 4.12. kl. 02:10 – 4.12. kl. 02:53 (43m).» | 1 |
 | 02:55 | HA | ⚡ Startet etter strømbrudd eller uventet stopp – «… Borte fra ca. 02:10 til 02:54 (44 min). Maskinen startet 02:50. …» | 1 |
 | 03:09 | HA | 🔴 2 enheter kom ikke tilbake – «… - Varmepumpe - Varmtvann (Bad Utleie)» (bare når noe mangler) | 1 |
 
@@ -212,8 +212,8 @@ Som eksempel 3, og i tillegg samtidig med ⚡-varselet:
 | Varighet | Fra | Varsel | Pri |
 |---|---|---|---:|
 | 3 min | – | Ingenting | |
-| 7 min | Portalen | 🟡 Var offline 12:00–12:07 (7 min) | 0 |
-| 20 min | Portalen | 🔴 OFFLINE status etter 15 minutter, og 🟢 ONLINE status når kontakten er tilbake | 1 + 1 |
+| 7 min | Portalen | 🟡 WebHome fikk ikke kontakt 12:00–12:07 (7 min) | 0 |
+| 20 min | Portalen | 🔴 OFFLINE – WebHome når ikke smarthuset etter 15 minutter, og 🟢 ONLINE – WebHome får kontakt igjen når kontakten er tilbake | 1 + 1 |
 
 HA sier ingenting, fordi den aldri stoppet.
 
@@ -235,11 +235,11 @@ HA sier ingenting, fordi den aldri stoppet.
 | ⚡ Startet etter uventet stopp | HA | Som over, men maskinen hadde strøm | 1 |
 | 🔴 N enheter kom ikke tilbake | HA | 15 minutter etter uventet start, bare når noe mangler | 1 |
 | ⚡ Ustabil strøm | HA | To eller flere uventede starter på 24 timer | 1 |
-| 🟡 Var offline 08:24–08:38 (14 min) | Portalen | Kontakt igjen etter 5–15 minutter | 0 |
-| 🔴 OFFLINE status | Portalen | Uten kontakt i 15 minutter | 1 |
-| 🟢 ONLINE status | Portalen | Kontakt igjen etter et OFFLINE-varsel | 1 |
+| 🟡 WebHome fikk ikke kontakt 08:24–08:38 (14 min) | Portalen | Kontakt igjen etter 5–15 minutter | 0 |
+| 🔴 OFFLINE – WebHome når ikke smarthuset | Portalen | Uten kontakt i 15 minutter | 1 |
+| 🟢 ONLINE – WebHome får kontakt igjen | Portalen | Kontakt igjen etter et OFFLINE-varsel | 1 |
 
-Tekstene fra portalen ligger i Cloudflare-workeren `webhome-tunnelvakt` (versjon 2.2 per 4.12.2026), ikke i dette repoet. Endres de der, må eksemplene her oppdateres.
+Tekstene fra portalen ligger i Cloudflare-workeren `webhome-tunnelvakt` (versjon 2.3 per 4.12.2026), ikke i dette repoet. Endres de der, må eksemplene her oppdateres.
 
 ## 9. Annet
 
