@@ -30,7 +30,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_automatisk_valg_varme_kjoling.md
 
-    Blueprint versjon: 2026.12.01
+    Blueprint versjon: 2026.12.02
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/driftsmodus_varme_kjoling_automatisk.yaml
   author: WebHome
@@ -1114,6 +1114,13 @@ actions:
       limit_stop_cooling: "{{ t_stop_cooling_limit }}"
       limit_extreme_heat: "{{ t_extreme_heat_limit }}"
       manual_run: "{{ is_manual_run }}"
+      # Fast vinterperiode (fra innstillingene) og om dagens dato er innenfor den.
+      # SOMMER er bare mulig utenfor perioden (regel 1). Brukes av dashbordet.
+      winter_start_month: "{{ p_winter_start_month | int }}"
+      winter_start_day: "{{ p_winter_start_day | int }}"
+      winter_end_month: "{{ p_winter_end_month | int }}"
+      winter_end_day: "{{ p_winter_end_day | int }}"
+      in_winter_period: "{{ in_winter_period | bool(false) }}"
 
   - alias: Steg 22k - Varsel - enkle tekster
     variables:

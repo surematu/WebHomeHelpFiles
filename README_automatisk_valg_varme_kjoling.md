@@ -79,7 +79,7 @@ Ja, men automatikken setter det på nytt neste kveld kl. 20:00.
 
 Statustekstene kan brukes uten temperaturnivå, og omvendt.
 
-Packagen lager også fire sensorer med tallene som avgjorde, til grafer på dashbordet: `sensor.driftsmodus_prognose_min`, `sensor.driftsmodus_prognose_maks_med_sol`, `sensor.driftsmodus_grense_kaldt` og `sensor.driftsmodus_grense_varmt`. De fylles fra hendelsen automasjonen sender (se §6.3), så de trenger ikke lages for hånd.
+Packagen lager også fem sensorer med tallene som avgjorde, til grafer og stegstolpe på dashbordet: `sensor.driftsmodus_prognose_min`, `sensor.driftsmodus_prognose_maks_med_sol`, `sensor.driftsmodus_grense_kaldt`, `sensor.driftsmodus_grense_varmt` og `sensor.driftsmodus_grense_sommer` (grensen for å starte sommer, med stoppgrensen, snittgrensen og den faste vinterperioden som attributter). De fylles fra hendelsen automasjonen sender (se §6.3), så de trenger ikke lages for hånd.
 
 ## 5. Innstillinger
 
@@ -198,7 +198,7 @@ Til slutt i hver kjøring sendes hendelsen `webhome_driftsmodus_update` med alle
 - **`input_select.driftsmodus_vinter_sommer`** (eller valgt entitet) settes til VINTER eller SOMMER
 - **`input_select.driftsmodus_temperatur`** (valgfri) settes til KALDT, NORMAL eller VARMT
 - **`input_text.driftsmodus_status`** og **`input_text.driftsmodus_forklaring`** (valgfrie) får statustekst ved hver kjøring
-- Hendelsen **`webhome_driftsmodus_update`** sendes ved hver kjøring. Med packagen blir den til sensorene `sensor.driftsmodus_prognose_min`, `sensor.driftsmodus_prognose_maks_med_sol`, `sensor.driftsmodus_grense_kaldt` og `sensor.driftsmodus_grense_varmt` (ukjent når værvarselet mangler)
+- Hendelsen **`webhome_driftsmodus_update`** sendes ved hver kjøring. Med packagen blir den til sensorene `sensor.driftsmodus_prognose_min`, `sensor.driftsmodus_prognose_maks_med_sol`, `sensor.driftsmodus_grense_kaldt`, `sensor.driftsmodus_grense_varmt` (ukjent når værvarselet mangler) og `sensor.driftsmodus_grense_sommer`
 
 ## 8. Varsling
 
@@ -337,7 +337,7 @@ sensor:
       hours: 72
 ```
 
-**Egen sensor fra hendelsen** (packagen har fire ferdige; legg til flere på samme måte):
+**Egen sensor fra hendelsen** (packagen har fem ferdige; legg til flere på samme måte):
 ```yaml
 template:
   - trigger:
@@ -378,7 +378,7 @@ template:
 | `status_day` | Ukedagen værvarselet gjelder for (man, tir, ons …), brukt i statustekstene |
 | `status_main_text` / `status_explanation_text` | Tekstene som skrives til statushjelperne |
 
-Hendelsen `webhome_driftsmodus_update` inneholder: `mode_entity`, `mode`, `mode_before`, `mode_changed`, `rule`, `level_active`, `level`, `level_before`, `level_changed`, `level_kept_by_hysteresis`, `status`, `explanation`, `forecast_available`, `forecast_day`, `temp_min`, `temp_max`, `temp_max_sol`, `solar_addition`, `cloud_avg_10_18`, `avg_72h`, `avg_72h_source`, `limit_cold`, `limit_warm`, `limit_cold_release`, `limit_warm_release`, `limit_summer_avg`, `limit_start_cooling`, `limit_stop_cooling`, `limit_extreme_heat`, `manual_run`. Grensene for kaldt/varmt er de som gjelder for valgt driftsmodus. `level` er tom når hjelperen for temperaturnivå ikke finnes.
+Hendelsen `webhome_driftsmodus_update` inneholder: `mode_entity`, `mode`, `mode_before`, `mode_changed`, `rule`, `level_active`, `level`, `level_before`, `level_changed`, `level_kept_by_hysteresis`, `status`, `explanation`, `forecast_available`, `forecast_day`, `temp_min`, `temp_max`, `temp_max_sol`, `solar_addition`, `cloud_avg_10_18`, `avg_72h`, `avg_72h_source`, `limit_cold`, `limit_warm`, `limit_cold_release`, `limit_warm_release`, `limit_summer_avg`, `limit_start_cooling`, `limit_stop_cooling`, `limit_extreme_heat`, `manual_run`, `winter_start_month`, `winter_start_day`, `winter_end_month`, `winter_end_day`, `in_winter_period`. Grensene for kaldt/varmt er de som gjelder for valgt driftsmodus. `level` er tom når hjelperen for temperaturnivå ikke finnes. `winter_*` er den faste vinterperioden fra innstillingene, og `in_winter_period` sier om dagens dato er innenfor den (da er SOMMER ikke mulig).
 
 ### 10.5 Feilhåndtering
 
