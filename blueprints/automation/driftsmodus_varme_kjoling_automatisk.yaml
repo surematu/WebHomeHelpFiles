@@ -30,7 +30,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_automatisk_valg_varme_kjoling.md
 
-    Blueprint versjon: 2026.12.00
+    Blueprint versjon: 2026.12.01
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/driftsmodus_varme_kjoling_automatisk.yaml
   author: WebHome
@@ -306,9 +306,9 @@ blueprint:
         inkluder_begrunnelse:
           name: Vis ekstra begrunnelse
           description: >
-            Velg om begrunnelsen (detaljert årsak til beslutningen) skal inkluderes
-            i varselet som sendes via Pushover. Standardverdi er på for mer detaljerte varsler.
-          default: true
+            Legger til den detaljerte begrunnelsen (✅/❌ for hver regel og manglende data)
+            nederst i varselet. Av som standard, så varselet er kort og enkelt.
+          default: false
           selector:
             boolean:
 
@@ -1115,7 +1115,42 @@ actions:
       limit_extreme_heat: "{{ t_extreme_heat_limit }}"
       manual_run: "{{ is_manual_run }}"
 
-  - alias: Steg 23 - Varsel ved modusendring
+  - alias: Steg 22k - Varsel - enkle tekster
+    variables:
+      # Første linje: hva som er endret
+      notify_change_line: >-
+        {%- set fra_m = current_mode_raw if current_mode_raw not in ['', 'unknown', 'unavailable'] else 'ukjent' -%}
+        {%- set fra_n = current_level_raw if current_level_raw not in ['', 'unknown', 'unavailable'] else 'ukjent' -%}
+        {%- if mode_changed and level_changed -%}Byttet fra {{ fra_m }} til {{ calculated_mode }}, og temperaturnivå fra {{ fra_n }} til {{ calculated_level }}.
+        {%- elif mode_changed -%}Byttet fra {{ fra_m }} til {{ calculated_mode }}.
+        {%- elif level_changed -%}Temperaturnivå endret fra {{ fra_n }} til {{ calculated_level }}.
+        {%- elif is_manual_run -%}Ingen endring (kjørt manuelt).
+        {%- else -%}Ingen endring.
+        {%- endif -%}
+      # Andre linje: hovedstatusen uten «VINTER · KALDT:» foran (det står i tittelen)
+      notify_status_line: >-
+        {%- set s = status_main_text | trim -%}
+        {%- set b = s.split(': ', 1)[1] if ': ' in s else s -%}
+        {{ b[:1] | upper }}{{ b[1:] }}
+      # Kort om manglende temperaturdata (manglende værvarsel står allerede i hovedstatusen)
+      notify_missing_short: >-
+        {%- set ns = namespace(m=[]) -%}
+        {%- if not now_temp_available %}{% set ns.m = ns.m + ['utetemperatur'] %}{% endif -%}
+        {%- if not avg72_available %}{% set ns.m = ns.m + ['snitt siste 3 døgn'] %}{% endif -%}
+        {{ ('Mangler ' ~ (ns.m | join(' og ')) ~ '.') if (ns.m | count) > 0 else '' }}
+      # Hele meldingen. Den detaljerte begrunnelsen kommer bare med «Vis ekstra begrunnelse» på.
+      notify_message: >-
+        {%- set ns = namespace(l=[notify_change_line, notify_status_line]) -%}
+        {%- if status_explanation_text | trim %}{% set ns.l = ns.l + [status_explanation_text | trim] %}{% endif -%}
+        {%- if notify_missing_short %}{% set ns.l = ns.l + [notify_missing_short] %}{% endif -%}
+        {%- if inkluder_begrunnelse -%}
+          {%- set ns.l = ns.l + ['', decision_reason_display | trim] -%}
+          {%- if level_reason_text | trim %}{% set ns.l = ns.l + ['', level_reason_text | trim] %}{% endif -%}
+          {%- if (missing_data_lines | count) > 0 %}{% set ns.l = ns.l + ['', 'Manglende data:', missing_data_text | trim] %}{% endif -%}
+        {%- endif -%}
+        {{ ns.l | join('\n') }}
+
+  - alias: Steg 23 - Varsel ved endring av driftsmodus eller temperaturnivå, og ved manuell kjøring
     choose:
       - conditions:
           - condition: template
@@ -1124,30 +1159,7 @@ actions:
           - action: script.varsel_pushover_send_melding_webhome
             data:
               title: "{% if calculated_mode == io_mode_heat %}🔥{% else %}❄️{% endif %} Driftsmodus {{ calculated_mode }}{% if level_entity_valid %} · {{ calculated_level }}{% endif %}"
-              message: |-
-                {% if decision_is_rule2_cooling %}
-                Endret til sommermodus for kommende natt og morgendagen grunnet vedvarende varmt vær.
-                {% elif decision_is_rule7_heating and mode_changed %}
-                Endret til vinter for kommende natt og morgendagen grunnet kaldt vær.
-                {% elif mode_changed %}
-                Driftsmodus er endret fra {{ current_mode_raw if current_mode_raw != '' else 'ukjent' }} til {{ calculated_mode }}.
-                Utløsende regel: {{ decision_rule }}.
-                {% else %}
-                {% if decision_short_text %}Driftsmodus uendret, {{ decision_short_text }}.
-                {% else %}Driftsmodus uendret ({{ current_mode_raw if current_mode_raw != '' else 'ukjent' }}).
-                Utløsende regel: {{ decision_rule }}.{%- endif %}
-                {%- endif %}
-                {% if level_notify_text %}{{ level_notify_text }}
-                {% endif %}
-                {%- if inkluder_begrunnelse %}{% if level_notify_text %}
-                {% endif %}{{ decision_reason_display }}{% if level_reason_text %}
-
-                {{ level_reason_text }}{% endif %}{% endif %}
-                {%- if missing_data_lines | count > 0 %}
-
-                Manglende data:
-                {{ missing_data_text }}
-                {% endif %}
+              message: "{{ notify_message }}"
               destination: "{{ pushover_destination }}"
               priority: "{{ pushover_priority | int(0) }}"
               ttl_hours: "{{ pushover_ttl_hours }}"
@@ -1161,15 +1173,7 @@ actions:
           - action: script.varsel_pushover_send_melding_webhome
             data:
               title: "ℹ️ Driftsmodus uendret - manglende data"
-              message: |-
-                Beregning ble gjennomført uten modusendring ({{ current_mode_raw if current_mode_raw != '' else 'ukjent' }} beholdt).
-                Utløsende regel: {{ decision_rule }}.
-                {% if inkluder_begrunnelse %}
-                {{ decision_reason_display }}
-                {%- endif %}
-
-                Manglende data:
-                {{ missing_data_text }}
+              message: "{{ notify_message }}"
               destination: "{{ pushover_destination }}"
               priority: "{{ pushover_priority | int(0) }}"
               ttl_hours: "{{ pushover_ttl_hours }}"

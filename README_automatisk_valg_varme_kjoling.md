@@ -8,7 +8,7 @@ Valgt modus brukes av andre reguleringsfunksjoner (f.eks. varmepumpe-regulering)
 
 Automasjonen skal **kun** velge tillatt driftsmodus. Den regulerer ikke temperaturer, varme- eller kjøleeffekt direkte.
 
-Valgfritt kan den også sette et **temperaturnivå** innenfor driftsmodusen: **KALDT**, **NORMAL** eller **VARMT**, og skrive en **statustekst** som sier hva som er valgt og hvorfor. Andre automasjoner kan bruke nivået, f.eks. boost på varmen når det er VINTER og KALDT. Uten de valgfrie hjelperne virker automasjonen nøyaktig som før.
+Valgfritt kan den også sette et **temperaturnivå** innenfor driftsmodusen: **KALDT**, **NORMAL** eller **VARMT**, og skrive en **statustekst** som sier hva som er valgt og hvorfor. Andre automasjoner kan bruke nivået, f.eks. boost på varmen når det er VINTER og KALDT. Uten de valgfrie hjelperne velges VINTER/SOMMER nøyaktig som før.
 
 ## 2. Eksempler på bruk
 
@@ -39,8 +39,8 @@ Automasjonen henter timeprognosen fra værvarsel-entiteten og leser skydekning (
 **Hva er «hysterese»?**
 Hysterese er en buffer som hindrer systemet i å hoppe frem og tilbake mellom VINTER og SOMMER ved grenseverdier. Systemet forblir i SOMMER-modus selv om temperaturen faller litt under «stoppgrensen».
 
-**Varsler automasjonen meg ved modusendring?**
-Ja, du får et Pushover-varsel når modus endres, og kan velge å få begrunnelse med i varselet. Bruker du temperaturnivå, får du også varsel når nivået endres.
+**Når får jeg varsel?**
+Når VINTER/SOMMER byttes, når temperaturnivået endres, når du kjører automasjonen manuelt, og når data mangler. Er alt som før kl. 20:00, kommer det ikke noe varsel. Se §8.1.
 
 **Hva er temperaturnivå?**
 Et ekstra valg ved siden av VINTER/SOMMER som sier om været er ekstremt for årstiden. Det er alltid relativt til driftsmodusen:
@@ -123,7 +123,7 @@ Packagen lager også fire sensorer med tallene som avgjorde, til grafer på dash
 | Pushover prioritet | 0 | Prioritet for varselet |
 | Pushover TTL (sekunder) | 604800 | Levetid for varselet |
 | Send varsel ved manuell kjøring | true | Sett til av for å ikke varsle ved manuell kjøring |
-| Vis ekstra begrunnelse | true | Inkluder detaljert begrunnelse i varselet |
+| Vis ekstra begrunnelse | false | Legger den detaljerte begrunnelsen (✅/❌ per regel) nederst i varselet |
 
 **Avansert:**
 
@@ -202,61 +202,72 @@ Til slutt i hver kjøring sendes hendelsen `webhome_driftsmodus_update` med alle
 
 ## 8. Varsling
 
-Varsling er aktivert som standard (pushover destination er satt til `pushover`).
+Varsling er aktivert som standard (pushover destination er satt til `pushover`). Varselet er kort og sier det samme som statusen på dashbordet: hva som er endret, hva som gjelder nå, og temperaturene som avgjorde.
 
-**Tittel ved modusendring:**
-> ❄️ Driftsmodus SOMMER
+### 8.1 Når sendes varsel?
 
-eller:
-> 🔥 Driftsmodus VINTER
+Automasjonen kjører hver kveld kl. 20:00. Varsel sendes **bare** i disse tilfellene:
 
-**Eksempel på melding ved skifte til SOMMER:**
-> Endret til sommermodus for kommende natt og morgendagen grunnet vedvarende varmt vær.
->
-> Snitt 72t: 16,2 °C | Maks inkl. sol: 26 °C | Skydekke: 15 %
-> Match på regel 2.
+| Når | Tittel | Første linje |
+|---|---|---|
+| VINTER/SOMMER byttes | 🔥 Driftsmodus VINTER (eller ❄️ … SOMMER) | Byttet fra SOMMER til VINTER. |
+| Temperaturnivået endres (KALDT/NORMAL/VARMT, krever hjelperen) | 🔥 Driftsmodus VINTER · KALDT | Temperaturnivå endret fra NORMAL til KALDT. |
+| Du kjører automasjonen manuelt («Send varsel ved manuell kjøring» på) | Som over | Ingen endring (kjørt manuelt). |
+| Ingen endring, men værvarsel eller temperaturdata mangler | ℹ️ Driftsmodus uendret - manglende data | Ingen endring. |
+| Hjelperne er satt opp feil | ⚠️ Feil – Driftsmodus … | Hva som er feil |
 
-**Eksempel på varsel, uendret VINTER:**
+Er alt som før kl. 20:00, sendes ingenting.
 
-**Tittel:** 🔥 Driftsmodus VINTER
+### 8.2 Eksempler
 
-**Innhold:**
-> Driftsmodus uendret, ingen kjølebehov påvist, forblir vintermodus.
->
-> Begrunnelse sommer 1 ❌:
-> -✅ Utetemp snitt 72h (18.4) over grense (15).
-> -❌ Makstemperatur inkl. soltillegg (20.3+1) er under grense (stopp 21/ start 24). Skydekke 71%.
->
-> Begrunnelse sommer 2 ❌:
-> -❌ Varslet maksimum neste dag (20.3) overstiger grense for ekstrem varme (26).
->
-> Match på regel 7. Manuelt kjørt sjekk.
+**Temperaturnivået endres:**
+> **🔥 Driftsmodus VINTER · KALDT**
+> Temperaturnivå endret fra NORMAL til KALDT.
+> Ned mot −8 °C søn.
+> Vintermåned (des). Søn mellom −8 og −5,5 °C. Kaldt er under −5 °C.
 
-✅ betyr at enkeltbetingelsen er oppfylt, ❌ at den ikke er det. Gruppetittelen viser ✅ kun når alle underbetingelser er ✅.
+**Bytte til sommer:**
+> **❄️ Driftsmodus SOMMER · NORMAL**
+> Byttet fra VINTER til SOMMER.
+> Varmt vær over tid.
+> Ons mellom 11 og 23 °C. Normalt nivå er mellom 8 og 28 °C.
 
-Begrunnelsen (regel, verdier) vises kun når «Vis ekstra begrunnelse» er aktivert (standard: på).
+**Bytte til vinter og nytt nivå samtidig:**
+> **🔥 Driftsmodus VINTER · KALDT**
+> Byttet fra SOMMER til VINTER, og temperaturnivå fra VARMT til KALDT.
+> Ned mot −6 °C ons.
+> Ikke varmt nok for sommerdrift. Ons mellom −6 og 8 °C. Kaldt er under −5 °C.
 
-### 8.1 Med temperaturnivå
+**Manuell kjøring:**
+> **🔥 Driftsmodus VINTER · NORMAL**
+> Ingen endring (kjørt manuelt).
+> Vintermåned (jan).
+> Ons mellom −3 og 1 °C. Normalt nivå er mellom −5 og 15 °C.
 
-Bruker du temperaturnivå, sendes varsel også når nivået endres, selv om driftsmodus er uendret. Nivået står i tittelen, og en egen linje og begrunnelse kommer med.
+**Værvarselet mangler:**
+> **ℹ️ Driftsmodus uendret - manglende data**
+> Ingen endring.
+> Vintermåned (jan). Værvarselet mangler.
+> Fant ikke værvarselet for ons. Normalt nivå er mellom −5 og 15 °C.
 
-**Tittel:** 🔥 Driftsmodus VINTER · KALDT
+**Uten hjelperen for temperaturnivå:**
+> **🔥 Driftsmodus VINTER**
+> Byttet fra SOMMER til VINTER.
+> Ikke varmt nok for sommerdrift.
+> Ons mellom 7 og 13 °C.
 
-**Innhold:**
-> Driftsmodus uendret, ingen kjølebehov påvist, forblir vintermodus.
->
-> Temperaturnivå KALDT (endret fra NORMAL): ned mot −8,2 °C ons.
->
+### 8.3 Ekstra begrunnelse
+
+Slår du på «Vis ekstra begrunnelse» (av som standard), kommer den detaljerte begrunnelsen nederst: ✅/❌ for hver regel, grensene for temperaturnivå, og hvilke data som mangler. ✅ betyr at betingelsen er oppfylt, ❌ at den ikke er det.
+
 > Begrunnelse 1 ✅:
 > -✅ Dato (12/12) er innenfor fast vinterperiode (1/11–1/3).
 >
 > Match på regel 1.
 >
 > Begrunnelse temperaturnivå KALDT:
-> -✅ Laveste temperatur i morgen (-8.2) under grense for kaldt (-5).
-> -❌ Høyeste temperatur inkl. soltillegg (-1.1) over grense for varmt (15).
-
-Uten hjelperen for temperaturnivå er varslene nøyaktig som før.
+> -✅ Laveste temperatur i morgen (-8) under grense for kaldt (-5).
+> -❌ Høyeste temperatur inkl. soltillegg (-4.5) over grense for varmt (15).
 
 ## 9. Annet
 
@@ -390,7 +401,7 @@ Hendelsen `webhome_driftsmodus_update` inneholder: `mode_entity`, `mode`, `mode_
 - Alle sentrale mellomverdier er synlige i Home Assistant trace-viewer (stegvise variabler)
 - Inkluderer: beregnet modus, utløsende regel, snitt 72t, nå-temp, prognose maks, skydekning, soltillegg, datatilgjengelighet
 - Temperaturnivå og status ligger i Steg 22a–22i i trace, etter at driftsmodus er skrevet (Steg 22). Hendelsen sendes i Steg 22j
-- «Vis ekstra begrunnelse»-innstillingen inkluderer detaljert begrunnelse i varselet
+- «Vis ekstra begrunnelse» (av som standard) legger den detaljerte begrunnelsen nederst i varselet. Varselteksten bygges i Steg 22k
 
 ## 11. Dokumentasjon
 
