@@ -17,7 +17,7 @@
 # Entitets-ID-ene og valgene under er hardkodet i blueprinten og må ikke endres.
 #
 # input_select.driftsmodus_vinter_sommer er IKKE med her. Den finnes allerede på anleggene
-# (laget under Hjelpere), og to definisjoner av samme entitet gir feil.
+# (i configuration.yaml eller under Hjelpere), og to definisjoner av samme entitet gir feil.
 #
 # Alternativt kan de samme hjelperne opprettes manuelt under
 # Innstillinger → Enheter og tjenester → Hjelpere (se README_automatisk_valg_varme_kjoling.md).
