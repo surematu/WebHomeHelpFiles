@@ -105,6 +105,8 @@ Guidelines:
 
 Velger automatisk driftsmodus **VINTER** eller **SOMMER** én gang daglig kl. 20:00, basert på gjennomsnittstemperatur siste 72 timer, prognosert maksimumstemperatur neste døgn, skydekning (soltillegg), og faste vinter-/sommerperioder som sikkerhetsregler. Sender Pushover-varsel ved modusendring eller vesentlig datamangel.
 
+Valgfritt kan den også sette et **temperaturnivå** innenfor driftsmodusen (**KALDT**, **NORMAL** eller **VARMT**) og skrive en statustekst som sier hva som er valgt og hvorfor. Andre automasjoner kan bruke nivået, f.eks. boost på varmen når det er VINTER og KALDT. Uten de valgfrie hjelperne ([packages/driftsmodus_hjelpere.yaml](./packages/driftsmodus_hjelpere.yaml)) virker den nøyaktig som før.
+
 Detaljert funksjonsbeskrivelse:
 - [README_automatisk_valg_varme_kjoling.md](./README_automatisk_valg_varme_kjoling.md)
 

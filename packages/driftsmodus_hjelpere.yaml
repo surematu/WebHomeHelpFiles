@@ -1,0 +1,89 @@
+# Driftsmodus – valgfrie hjelpere for blueprinten
+#   blueprints/automation/driftsmodus_varme_kjoling_automatisk.yaml
+#
+# Gir temperaturnivå (KALDT / NORMAL / VARMT) innenfor valgt driftsmodus,
+# statustekst om hva som er valgt og hvorfor (til dashbord og historikk),
+# og sensorer med tallene som avgjorde (fra hendelsen webhome_driftsmodus_update).
+# Blueprinten virker som før uten denne filen.
+#
+# Bruk:
+#   1. Kopier denne filen til /config/packages/driftsmodus_hjelpere.yaml
+#   2. Sørg for at packages er aktivert i configuration.yaml:
+#        homeassistant:
+#          packages: !include_dir_named packages
+#   3. Start Home Assistant på nytt.
+#   4. Kjør automasjonen «Driftsmodus» manuelt én gang, så får hjelperne verdi med en gang.
+#
+# Entitets-ID-ene og valgene under er hardkodet i blueprinten og må ikke endres.
+#
+# input_select.driftsmodus_vinter_sommer er IKKE med her. Den finnes allerede på anleggene
+# (i configuration.yaml eller under Hjelpere), og to definisjoner av samme entitet gir feil.
+#
+# Alternativt kan de samme hjelperne opprettes manuelt under
+# Innstillinger → Enheter og tjenester → Hjelpere (se README_automatisk_valg_varme_kjoling.md).
+#
+# Versjon: 2026.12.00
+
+input_select:
+  # NORMAL står først med vilje: en ny hjelper starter på første valg,
+  # og skal ikke gi ekstra varme eller kjøling før blueprinten har kjørt.
+  # Uten «initial» beholdes siste verdi etter omstart av Home Assistant.
+  driftsmodus_temperatur:
+    name: Driftsmodus - Temperatur
+    icon: mdi:thermometer-lines
+    options:
+      - NORMAL
+      - KALDT
+      - VARMT
+
+input_text:
+  driftsmodus_status:
+    name: Driftsmodus - Status
+    icon: mdi:information-outline
+    max: 255
+  driftsmodus_forklaring:
+    name: Driftsmodus - Status - Utvidet forklaring
+    icon: mdi:comment-text-outline
+    max: 255
+
+# Tallene som avgjorde temperaturnivået, til grafer på dashbordet.
+# Fylles fra hendelsen webhome_driftsmodus_update, som blueprinten sender ved hver kjøring
+# (kl. 20:00 og ved manuell kjøring). Ingen hjelpere å lage for hånd.
+# Entitets-ID-ene følger av navnene: sensor.driftsmodus_prognose_min osv.
+# Flere tall finnes i hendelsen (se README §10.4) og kan legges til her uten å endre blueprinten.
+template:
+  - trigger:
+      - trigger: event
+        event_type: webhome_driftsmodus_update
+    sensor:
+      - name: Driftsmodus - Prognose min
+        unique_id: driftsmodus_prognose_min
+        icon: mdi:thermometer-low
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        state: "{{ trigger.event.data.temp_min | float(none) }}"
+        attributes:
+          dag: "{{ trigger.event.data.forecast_day }}"
+      - name: Driftsmodus - Prognose maks med sol
+        unique_id: driftsmodus_prognose_maks_med_sol
+        icon: mdi:thermometer-high
+        device_class: temperature
+        state_class: measurement
+        unit_of_measurement: "°C"
+        state: "{{ trigger.event.data.temp_max_sol | float(none) }}"
+        attributes:
+          dag: "{{ trigger.event.data.forecast_day }}"
+          uten_sol: "{{ trigger.event.data.temp_max | float(none) }}"
+      - name: Driftsmodus - Grense kaldt
+        unique_id: driftsmodus_grense_kaldt
+        icon: mdi:snowflake-thermometer
+        device_class: temperature
+        unit_of_measurement: "°C"
+        state: "{{ trigger.event.data.limit_cold | float(none) }}"
+      - name: Driftsmodus - Grense varmt
+        unique_id: driftsmodus_grense_varmt
+        icon: mdi:sun-thermometer
+        device_class: temperature
+        unit_of_measurement: "°C"
+        state: "{{ trigger.event.data.limit_warm | float(none) }}"
