@@ -79,7 +79,7 @@ Ja, men automatikken setter det på nytt neste kveld kl. 20:00.
 
 Statustekstene kan brukes uten temperaturnivå, og omvendt.
 
-Packagen lager også fire sensorer med tallene som avgjorde, til grafer på dashbordet: `sensor.driftsmodus_prognose_min`, `sensor.driftsmodus_prognose_maks_med_sol`, `sensor.driftsmodus_grense_kaldt` og `sensor.driftsmodus_grense_varmt`. De fylles fra hendelsen automasjonen sender (se §6.3), så de trenger ikke lages for hånd.
+Packagen lager også fem sensorer med tallene som avgjorde, til grafer og stegstolpe på dashbordet: `sensor.driftsmodus_prognose_min`, `sensor.driftsmodus_prognose_maks_med_sol`, `sensor.driftsmodus_grense_kaldt`, `sensor.driftsmodus_grense_varmt` og `sensor.driftsmodus_grense_sommer` (grensen for å starte sommer, med stoppgrensen og snittgrensen som attributter). De fylles fra hendelsen automasjonen sender (se §6.3), så de trenger ikke lages for hånd.
 
 ## 5. Innstillinger
 
@@ -198,7 +198,7 @@ Til slutt i hver kjøring sendes hendelsen `webhome_driftsmodus_update` med alle
 - **`input_select.driftsmodus_vinter_sommer`** (eller valgt entitet) settes til VINTER eller SOMMER
 - **`input_select.driftsmodus_temperatur`** (valgfri) settes til KALDT, NORMAL eller VARMT
 - **`input_text.driftsmodus_status`** og **`input_text.driftsmodus_forklaring`** (valgfrie) får statustekst ved hver kjøring
-- Hendelsen **`webhome_driftsmodus_update`** sendes ved hver kjøring. Med packagen blir den til sensorene `sensor.driftsmodus_prognose_min`, `sensor.driftsmodus_prognose_maks_med_sol`, `sensor.driftsmodus_grense_kaldt` og `sensor.driftsmodus_grense_varmt` (ukjent når værvarselet mangler)
+- Hendelsen **`webhome_driftsmodus_update`** sendes ved hver kjøring. Med packagen blir den til sensorene `sensor.driftsmodus_prognose_min`, `sensor.driftsmodus_prognose_maks_med_sol`, `sensor.driftsmodus_grense_kaldt`, `sensor.driftsmodus_grense_varmt` (ukjent når værvarselet mangler) og `sensor.driftsmodus_grense_sommer`
 
 ## 8. Varsling
 
@@ -337,7 +337,7 @@ sensor:
       hours: 72
 ```
 
-**Egen sensor fra hendelsen** (packagen har fire ferdige; legg til flere på samme måte):
+**Egen sensor fra hendelsen** (packagen har fem ferdige; legg til flere på samme måte):
 ```yaml
 template:
   - trigger:

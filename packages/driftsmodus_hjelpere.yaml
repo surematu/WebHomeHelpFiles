@@ -22,7 +22,7 @@
 # Alternativt kan de samme hjelperne opprettes manuelt under
 # Innstillinger → Enheter og tjenester → Hjelpere (se README_automatisk_valg_varme_kjoling.md).
 #
-# Versjon: 2026.12.00
+# Versjon: 2026.12.01
 
 input_select:
   # NORMAL står først med vilje: en ny hjelper starter på første valg,
@@ -87,3 +87,15 @@ template:
         device_class: temperature
         unit_of_measurement: "°C"
         state: "{{ trigger.event.data.limit_warm | float(none) }}"
+      # Grensene for å bytte mellom VINTER og SOMMER (fra innstillingene i automasjonen).
+      # Tilstand: høyeste temperatur med sol som starter sommer. Brukes av stegstolpen på dashbordet.
+      - name: Driftsmodus - Grense sommer
+        unique_id: driftsmodus_grense_sommer
+        icon: mdi:weather-sunny
+        device_class: temperature
+        unit_of_measurement: "°C"
+        state: "{{ trigger.event.data.limit_start_cooling | float(none) }}"
+        attributes:
+          stopp: "{{ trigger.event.data.limit_stop_cooling | float(none) }}"
+          snitt: "{{ trigger.event.data.limit_summer_avg | float(none) }}"
+          ekstrem: "{{ trigger.event.data.limit_extreme_heat | float(none) }}"
