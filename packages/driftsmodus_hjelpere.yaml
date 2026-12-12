@@ -22,7 +22,7 @@
 # Alternativt kan de samme hjelperne opprettes manuelt under
 # Innstillinger → Enheter og tjenester → Hjelpere (se README_automatisk_valg_varme_kjoling.md).
 #
-# Versjon: 2026.12.01
+# Versjon: 2026.12.02
 
 input_select:
   # NORMAL står først med vilje: en ny hjelper starter på første valg,
@@ -88,7 +88,9 @@ template:
         unit_of_measurement: "°C"
         state: "{{ trigger.event.data.limit_warm | float(none) }}"
       # Grensene for å bytte mellom VINTER og SOMMER (fra innstillingene i automasjonen).
-      # Tilstand: høyeste temperatur med sol som starter sommer. Brukes av stegstolpen på dashbordet.
+      # Tilstand: høyeste temperatur med sol som starter sommer. Attributtene har stoppgrensen,
+      # snittgrensen, ekstremgrensen og den faste vinterperioden (SOMMER er bare mulig utenfor den).
+      # Brukes av temperaturskalaen på dashbordet.
       - name: Driftsmodus - Grense sommer
         unique_id: driftsmodus_grense_sommer
         icon: mdi:weather-sunny
@@ -99,3 +101,8 @@ template:
           stopp: "{{ trigger.event.data.limit_stop_cooling | float(none) }}"
           snitt: "{{ trigger.event.data.limit_summer_avg | float(none) }}"
           ekstrem: "{{ trigger.event.data.limit_extreme_heat | float(none) }}"
+          vinter_fra_maned: "{{ trigger.event.data.winter_start_month | default(none) }}"
+          vinter_fra_dag: "{{ trigger.event.data.winter_start_day | default(none) }}"
+          vinter_til_maned: "{{ trigger.event.data.winter_end_month | default(none) }}"
+          vinter_til_dag: "{{ trigger.event.data.winter_end_day | default(none) }}"
+          fast_vinter_na: "{{ trigger.event.data.in_winter_period | default(none) }}"

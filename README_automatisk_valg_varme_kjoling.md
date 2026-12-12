@@ -79,7 +79,7 @@ Ja, men automatikken setter det på nytt neste kveld kl. 20:00.
 
 Statustekstene kan brukes uten temperaturnivå, og omvendt.
 
-Packagen lager også fem sensorer med tallene som avgjorde, til grafer og stegstolpe på dashbordet: `sensor.driftsmodus_prognose_min`, `sensor.driftsmodus_prognose_maks_med_sol`, `sensor.driftsmodus_grense_kaldt`, `sensor.driftsmodus_grense_varmt` og `sensor.driftsmodus_grense_sommer` (grensen for å starte sommer, med stoppgrensen og snittgrensen som attributter). De fylles fra hendelsen automasjonen sender (se §6.3), så de trenger ikke lages for hånd.
+Packagen lager også fem sensorer med tallene som avgjorde, til grafer og stegstolpe på dashbordet: `sensor.driftsmodus_prognose_min`, `sensor.driftsmodus_prognose_maks_med_sol`, `sensor.driftsmodus_grense_kaldt`, `sensor.driftsmodus_grense_varmt` og `sensor.driftsmodus_grense_sommer` (grensen for å starte sommer, med stoppgrensen, snittgrensen og den faste vinterperioden som attributter). De fylles fra hendelsen automasjonen sender (se §6.3), så de trenger ikke lages for hånd.
 
 ## 5. Innstillinger
 
