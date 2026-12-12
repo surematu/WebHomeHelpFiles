@@ -18,10 +18,19 @@ blueprint:
       - sensor.utetemperatur                    – nåværende utetemperatur (hardkodet)
       - sensor.utetemperatur_snitt_72_timer     – gjennomsnittstemperatur siste 72 timer (hardkodet)
 
+    Valgfritt (hardkodet, hoppes over hvis de ikke finnes – se packages/driftsmodus_hjelpere.yaml):
+      - input_select.driftsmodus_temperatur     – temperaturnivå innenfor valgt driftsmodus,
+                                                  med valgene KALDT, NORMAL og VARMT
+      - input_text.driftsmodus_status           – Driftsmodus - Status (kort: hva og hvorfor, maks 255 tegn)
+      - input_text.driftsmodus_forklaring       – Driftsmodus - Status - Utvidet forklaring (enkel tekst, maks 255 tegn)
+
+    Sender hendelsen webhome_driftsmodus_update med alle verdier ved hver kjøring
+    (til egne sensorer og dashbord, se packages/driftsmodus_hjelpere.yaml).
+
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_automatisk_valg_varme_kjoling.md
 
-    Blueprint versjon: 2026.08.04
+    Blueprint versjon: 2026.12.00
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/driftsmodus_varme_kjoling_automatisk.yaml
   author: WebHome
@@ -184,6 +193,73 @@ blueprint:
               mode: box
               unit_of_measurement: "°C"
 
+    temperaturniva:
+      name: Temperaturnivå (valgfri)
+      icon: mdi:thermometer-lines
+      collapsed: true
+      description: >
+        Brukes bare hvis hjelperen input_select.driftsmodus_temperatur finnes.
+        Kaldt vurderes på laveste temperatur i værvarselet neste døgn,
+        varmt på høyeste temperatur neste døgn inkl. soltillegg.
+      input:
+        vinter_kaldt_limit:
+          name: VINTER – kaldt når laveste temperatur neste døgn er under
+          default: -5
+          selector:
+            number:
+              min: -40
+              max: 20
+              step: 0.5
+              mode: box
+              unit_of_measurement: "°C"
+
+        vinter_varmt_limit:
+          name: VINTER – varmt (nær sommer) når høyeste temperatur inkl. soltillegg er over
+          default: 15
+          selector:
+            number:
+              min: -20
+              max: 40
+              step: 0.5
+              mode: box
+              unit_of_measurement: "°C"
+
+        sommer_kaldt_limit:
+          name: SOMMER – kaldt (nær vinter) når laveste temperatur neste døgn er under
+          default: 8
+          selector:
+            number:
+              min: -20
+              max: 30
+              step: 0.5
+              mode: box
+              unit_of_measurement: "°C"
+
+        sommer_varmt_limit:
+          name: SOMMER – varmt når høyeste temperatur inkl. soltillegg er over
+          default: 28
+          selector:
+            number:
+              min: 0
+              max: 55
+              step: 0.5
+              mode: box
+              unit_of_measurement: "°C"
+
+        nivaa_hysterese:
+          name: Hysterese temperaturnivå
+          description: >
+            Hvor mange grader temperaturen må gå tilbake forbi grensen før nivået går
+            tilbake til NORMAL. Hindrer at nivået hopper fram og tilbake rundt grensen.
+          default: 2
+          selector:
+            number:
+              min: 0
+              max: 10
+              step: 0.5
+              mode: box
+              unit_of_measurement: "°C"
+
     optional:
       name: "Varsling (Valgfri)"
       icon: mdi:bell-outline
@@ -292,6 +368,19 @@ actions:
       t_solar_add_31_60: !input solar_add_31_60
       t_solar_add_61_85: !input solar_add_61_85
       t_solar_add_86_100: !input solar_add_86_100
+
+      # Temperaturnivå og status – valgfrie hjelpere, hardkodet (se beskrivelsen øverst)
+      io_level_entity: input_select.driftsmodus_temperatur
+      io_status_entity: input_text.driftsmodus_status
+      io_explanation_entity: input_text.driftsmodus_forklaring
+      io_level_cold: KALDT
+      io_level_normal: NORMAL
+      io_level_warm: VARMT
+      t_vinter_kaldt_limit: !input vinter_kaldt_limit
+      t_vinter_varmt_limit: !input vinter_varmt_limit
+      t_sommer_kaldt_limit: !input sommer_kaldt_limit
+      t_sommer_varmt_limit: !input sommer_varmt_limit
+      t_nivaa_hysterese: !input nivaa_hysterese
 
       is_manual_run: "{{ trigger is none or trigger.platform != 'time' }}"
 
@@ -437,7 +526,7 @@ actions:
         {% endfor %}
         {{ ns.items }}
 
-  - alias: Steg 9 - Prognosert maksimumstemperatur neste døgn
+  - alias: Steg 9 - Prognosert maksimums- og minimumstemperatur neste døgn
     variables:
       forecast_temp_values: >-
         {% set ns = namespace(values=[]) %}
@@ -450,6 +539,7 @@ actions:
         {{ ns.values }}
       forecast_max_available: "{{ (forecast_temp_values | count) > 0 }}"
       forecast_max_next_day: "{{ (forecast_temp_values | max) if forecast_max_available else none }}"
+      forecast_min_next_day: "{{ (forecast_temp_values | min) if forecast_max_available else none }}"
 
   - alias: Steg 10 - Skydekning kl. 10-18 neste døgn
     variables:
@@ -789,15 +879,251 @@ actions:
             data:
               option: "{{ calculated_mode }}"
 
+  # ---------------------------------------------------------------------------
+  # Temperaturnivå og status (valgfritt).
+  # Kjøres etter at VINTER/SOMMER er skrevet, så årstidsvalget aldri påvirkes av
+  # denne delen. Finnes ikke hjelperne, skjer ingenting nytt.
+  # ---------------------------------------------------------------------------
+  - alias: Steg 22a - Temperaturnivå - finnes hjelperen og har den riktige valg
+    variables:
+      level_entity_exists: "{{ io_level_entity in (states.input_select | map(attribute='entity_id') | list) }}"
+      level_entity_options: "{{ (state_attr(io_level_entity, 'options') or []) | list }}"
+      level_entity_valid: >-
+        {{
+          level_entity_exists
+          and io_level_cold in level_entity_options
+          and io_level_normal in level_entity_options
+          and io_level_warm in level_entity_options
+        }}
+      current_level_raw: "{{ (states(io_level_entity) | string | trim) if level_entity_exists else '' }}"
+
+  - alias: Steg 22b - Temperaturnivå - grenser for valgt driftsmodus
+    variables:
+      level_season_is_heat: "{{ (calculated_mode | string | trim) == (io_mode_heat | string | trim) }}"
+      level_cold_limit: "{{ (t_vinter_kaldt_limit if level_season_is_heat else t_sommer_kaldt_limit) | float(0) }}"
+      level_warm_limit: "{{ (t_vinter_varmt_limit if level_season_is_heat else t_sommer_varmt_limit) | float(0) }}"
+      level_hysteresis: "{{ t_nivaa_hysterese | float(2) }}"
+      # Grensene for å gå tilbake til NORMAL (hysterese)
+      level_cold_release: "{{ (level_cold_limit | float(0)) + (level_hysteresis | float(0)) }}"
+      level_warm_release: "{{ (level_warm_limit | float(0)) - (level_hysteresis | float(0)) }}"
+      # Hysterese brukes bare når driftsmodus ikke byttet i denne kjøringen
+      level_keep_possible: "{{ not mode_changed }}"
+
+  - alias: Steg 22c - Temperaturnivå - vurder kaldt og varmt
+    variables:
+      level_has_forecast: "{{ forecast_max_available }}"
+      level_cold_start: >-
+        {{ level_has_forecast and (forecast_min_next_day | float(0)) < (level_cold_limit | float(0)) }}
+      level_cold_keep: >-
+        {{
+          level_has_forecast and level_keep_possible
+          and current_level_raw == io_level_cold
+          and (forecast_min_next_day | float(0)) < (level_cold_release | float(0))
+        }}
+      level_warm_start: >-
+        {{ level_has_forecast and (forecast_max_with_solar | float(0)) > (level_warm_limit | float(0)) }}
+      level_warm_keep: >-
+        {{
+          level_has_forecast and level_keep_possible
+          and current_level_raw == io_level_warm
+          and (forecast_max_with_solar | float(0)) > (level_warm_release | float(0))
+        }}
+      level_is_cold: "{{ level_cold_start or level_cold_keep }}"
+      level_is_warm: "{{ level_warm_start or level_warm_keep }}"
+
+  - alias: Steg 22d - Temperaturnivå - beregnet nivå
+    variables:
+      # Mangler værvarselet, brukes NORMAL. Er både kaldt og varmt sant, vinner
+      # den enden som hører til årstiden (kaldt i VINTER, varmt i SOMMER).
+      calculated_level: >-
+        {%- if not level_has_forecast -%}
+          {{ io_level_normal }}
+        {%- elif level_season_is_heat -%}
+          {{ io_level_cold if level_is_cold else (io_level_warm if level_is_warm else io_level_normal) }}
+        {%- else -%}
+          {{ io_level_warm if level_is_warm else (io_level_cold if level_is_cold else io_level_normal) }}
+        {%- endif -%}
+      level_kept_by_hysteresis: >-
+        {{
+          (calculated_level == io_level_cold and not level_cold_start)
+          or (calculated_level == io_level_warm and not level_warm_start)
+        }}
+      level_changed: >-
+        {{ level_entity_valid and (calculated_level | string | trim) != (current_level_raw | string | trim) }}
+
+  - alias: Steg 22e - Status - korte årsaker
+    variables:
+      # Ukedagen værvarselet gjelder for. Brukes i statustekstene i stedet for «i morgen»,
+      # siden de står til neste kjøring og ellers blir feil dagen etter.
+      status_day: "{{ ['man', 'tir', 'ons', 'tor', 'fre', 'lør', 'søn'][(now() + timedelta(days=1)).weekday()] }}"
+      # Måneden reglene for fast vinter-/sommerperiode sjekket (dagens dato)
+      status_month: "{{ ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des'][now().month - 1] }}"
+      status_rule_label: "{{ (decision_rule | string).split(' - ')[0] | trim }}"
+      status_mode_reason: >-
+        {%- set r = decision_rule | string -%}
+        {%- if r.startswith('Regel 1') -%}vintermåned ({{ status_month }})
+        {%- elif r.startswith('Regel 2') -%}varmt vær over tid
+        {%- elif r.startswith('Regel 3') -%}meldt svært varmt {{ status_day }}
+        {%- elif r.startswith('Regel 4') -%}fortsatt varmt nok for sommerdrift
+        {%- elif r.startswith('Regel 5') -%}varmt over tid
+        {%- elif r.startswith('Regel 6') -%}temperaturdata mangler
+          {%- if in_winter_period %}, vintermåned ({{ status_month }}){% elif in_summer_period %}, sommermåned ({{ status_month }}){% else %}, beholder modus{% endif -%}
+        {%- else -%}ikke varmt nok for sommerdrift
+        {%- endif -%}
+      status_level_reason: >-
+        {%- macro num(v) %}{% set x = v | float(0) | round(1) %}{{ ((x | int) if x == (x | int) else x) | string | replace('.', ',') | replace('-', '−') }}{% endmacro -%}
+        {%- if calculated_level == io_level_cold -%}
+          ned mot {{ num(forecast_min_next_day) }} °C {{ status_day }}
+          {%- if level_kept_by_hysteresis %} (holdes til over {{ num(level_cold_release) }} °C){% endif -%}
+        {%- elif calculated_level == io_level_warm -%}
+          opp mot {{ num(forecast_max_with_solar) }} °C {{ status_day }} (med sol
+          {%- if level_kept_by_hysteresis %}, holdes til under {{ num(level_warm_release) }} °C{% endif -%})
+        {%- endif -%}
+
+  - alias: Steg 22f - Status - hovedstatus (hva og hvorfor)
+    variables:
+      # Eksempel: «VINTER · KALDT: ned mot −8,2 °C ons.»
+      status_main_text: >-
+        {%- set mode = calculated_mode | string | trim -%}
+        {%- if level_entity_valid -%}
+          {{ mode }} · {{ calculated_level }}: {{ status_level_reason if calculated_level != io_level_normal else status_mode_reason }}.
+        {%- else -%}
+          {{ mode }}: {{ status_mode_reason }}.
+        {%- endif -%}
+        {%- if not forecast_max_available %} Værvarselet mangler.{% endif -%}
+
+  - alias: Steg 22g - Status - utvidet forklaring (enkel tekst)
+    variables:
+      # Enkel tekst som ikke gjentar hovedstatusen. Detaljene (regel, soltillegg,
+      # snitt 72 t) står i Pushover-begrunnelsen og i trace. Eksempel:
+      # «Vintermåned (des). Ons −8,2 – −3,1 °C.
+      #  Kaldt er under −5 °C.»
+      status_explanation_text: >-
+        {%- macro num(v) %}{% set x = v | float(0) | round(1) %}{{ ((x | int) if x == (x | int) else x) | string | replace('.', ',') | replace('-', '−') }}{% endmacro -%}
+        {%- set mode = calculated_mode | string | trim -%}
+        {#- Årsaken til VINTER/SOMMER tas med når hovedstatusen viser temperaturen i stedet.
+            Hovedstatusen viser allerede VINTER/SOMMER, så det gjentas ikke her. -#}
+        {%- if level_entity_valid and calculated_level != io_level_normal -%}
+          {{ status_mode_reason[:1] | upper }}{{ status_mode_reason[1:] }}.{{ ' ' }}
+        {%- endif -%}
+        {%- if forecast_max_available -%}
+          {{ status_day | capitalize }} mellom {{ num(forecast_min_next_day) }} og {{ num(forecast_max_next_day) }} °C.
+        {%- else -%}
+          Fant ikke værvarselet for {{ status_day }}.
+        {%- endif -%}
+        {%- if level_entity_valid -%}
+          {%- if calculated_level == io_level_cold %} Kaldt er under {{ num(level_cold_limit) }} °C.
+          {%- elif calculated_level == io_level_warm %} Varmt er over {{ num(level_warm_limit) }} °C.
+          {%- else %} Normalt nivå er mellom {{ num(level_cold_limit) }} og {{ num(level_warm_limit) }} °C.
+          {%- endif -%}
+        {%- endif -%}
+
+  - alias: Steg 22h - Temperaturnivå - tekster til varsel
+    variables:
+      level_notify_text: >-
+        {%- if level_entity_valid -%}
+          Temperaturnivå {{ calculated_level }}
+          {%- if level_changed %} (endret fra {{ current_level_raw if current_level_raw not in ['', 'unknown', 'unavailable'] else 'ukjent' }}){% endif -%}
+          {%- if calculated_level != io_level_normal %}: {{ status_level_reason }}{% endif -%}.
+        {%- endif -%}
+      level_reason_text: >-
+        {%- macro num(v) %}{% set x = v | float(0) | round(1) %}{{ (x | int) if x == (x | int) else x }}{% endmacro -%}
+        {%- set ns = namespace(lines=[]) -%}
+        {%- if level_entity_valid and level_has_forecast -%}
+          {%- set ns.lines = ns.lines + ["Begrunnelse temperaturnivå " ~ calculated_level ~ ":"] -%}
+          {%- if level_cold_keep and not level_cold_start -%}
+            {%- set ns.lines = ns.lines + ["-✅ Laveste temperatur i morgen (" ~ num(forecast_min_next_day) ~ ") er fortsatt under " ~ num(level_cold_release) ~ " (grense " ~ num(level_cold_limit) ~ " + hysterese). Kaldt holdes."] -%}
+          {%- else -%}
+            {%- set ns.lines = ns.lines + ["-" ~ ("✅" if level_cold_start else "❌") ~ " Laveste temperatur i morgen (" ~ num(forecast_min_next_day) ~ ") under grense for kaldt (" ~ num(level_cold_limit) ~ ")."] -%}
+          {%- endif -%}
+          {%- if level_warm_keep and not level_warm_start -%}
+            {%- set ns.lines = ns.lines + ["-✅ Høyeste temperatur inkl. soltillegg (" ~ num(forecast_max_with_solar) ~ ") er fortsatt over " ~ num(level_warm_release) ~ " (grense " ~ num(level_warm_limit) ~ " − hysterese). Varmt holdes."] -%}
+          {%- else -%}
+            {%- set ns.lines = ns.lines + ["-" ~ ("✅" if level_warm_start else "❌") ~ " Høyeste temperatur inkl. soltillegg (" ~ num(forecast_max_with_solar) ~ ") over grense for varmt (" ~ num(level_warm_limit) ~ ")."] -%}
+          {%- endif -%}
+        {%- elif level_entity_valid -%}
+          {%- set ns.lines = ns.lines + ["Begrunnelse temperaturnivå: værvarselet mangler, NORMAL brukes."] -%}
+        {%- endif -%}
+        {{ ns.lines | join('\n') }}
+
+  - alias: Steg 22i - Skriv temperaturnivå og status til hjelpere (valgfrie)
+    sequence:
+      - if:
+          - condition: template
+            value_template: "{{ level_changed }}"
+        then:
+          - action: input_select.select_option
+            continue_on_error: true
+            target:
+              entity_id: "{{ io_level_entity }}"
+            data:
+              option: "{{ calculated_level }}"
+      - if:
+          - condition: template
+            value_template: "{{ io_status_entity in (states.input_text | map(attribute='entity_id') | list) }}"
+        then:
+          - action: input_text.set_value
+            continue_on_error: true
+            target:
+              entity_id: "{{ io_status_entity }}"
+            data:
+              value: "{{ (status_main_text | trim)[:255] }}"
+      - if:
+          - condition: template
+            value_template: "{{ io_explanation_entity in (states.input_text | map(attribute='entity_id') | list) }}"
+        then:
+          - action: input_text.set_value
+            continue_on_error: true
+            target:
+              entity_id: "{{ io_explanation_entity }}"
+            data:
+              value: "{{ (status_explanation_text | trim)[:255] }}"
+
+  - alias: Steg 22j - Send hendelse med alle verdier (for egne sensorer, dashbord og feilsøking)
+    # Samme mønster som webhome_snosmelt_update. Sendes ved hver kjøring.
+    # Sensorer som fanger opp hendelsen ligger i packages/driftsmodus_hjelpere.yaml.
+    event: webhome_driftsmodus_update
+    event_data:
+      mode_entity: "{{ io_mode_entity }}"
+      mode: "{{ calculated_mode }}"
+      mode_before: "{{ current_mode_raw }}"
+      mode_changed: "{{ mode_changed }}"
+      rule: "{{ decision_rule }}"
+      level_active: "{{ level_entity_valid }}"
+      level: "{{ calculated_level if level_entity_valid else '' }}"
+      level_before: "{{ current_level_raw if level_entity_valid else '' }}"
+      level_changed: "{{ level_changed }}"
+      level_kept_by_hysteresis: "{{ level_kept_by_hysteresis if level_entity_valid else false }}"
+      status: "{{ (status_main_text | trim)[:255] }}"
+      explanation: "{{ (status_explanation_text | trim)[:255] }}"
+      forecast_available: "{{ forecast_max_available }}"
+      forecast_day: "{{ status_day }}"
+      temp_min: "{{ forecast_min_next_day }}"
+      temp_max: "{{ forecast_max_next_day }}"
+      temp_max_sol: "{{ forecast_max_with_solar }}"
+      solar_addition: "{{ solar_addition }}"
+      cloud_avg_10_18: "{{ cloud_avg_10_18 }}"
+      avg_72h: "{{ avg_temp_72h }}"
+      avg_72h_source: "{{ temp_basis_source }}"
+      limit_cold: "{{ level_cold_limit }}"
+      limit_warm: "{{ level_warm_limit }}"
+      limit_cold_release: "{{ level_cold_release }}"
+      limit_warm_release: "{{ level_warm_release }}"
+      limit_summer_avg: "{{ t_summer_avg_limit }}"
+      limit_start_cooling: "{{ t_start_cooling_limit }}"
+      limit_stop_cooling: "{{ t_stop_cooling_limit }}"
+      limit_extreme_heat: "{{ t_extreme_heat_limit }}"
+      manual_run: "{{ is_manual_run }}"
+
   - alias: Steg 23 - Varsel ved modusendring
     choose:
       - conditions:
           - condition: template
-            value_template: "{{ (mode_changed or (is_manual_run and io_varsel_ved_manuell_kjoring)) and (pushover_destination | string | trim) != '' }}"
+            value_template: "{{ (mode_changed or level_changed or (is_manual_run and io_varsel_ved_manuell_kjoring)) and (pushover_destination | string | trim) != '' }}"
         sequence:
           - action: script.varsel_pushover_send_melding_webhome
             data:
-              title: "{% if calculated_mode == io_mode_heat %}🔥{% else %}❄️{% endif %} Driftsmodus {{ calculated_mode }}"
+              title: "{% if calculated_mode == io_mode_heat %}🔥{% else %}❄️{% endif %} Driftsmodus {{ calculated_mode }}{% if level_entity_valid %} · {{ calculated_level }}{% endif %}"
               message: |-
                 {% if decision_is_rule2_cooling %}
                 Endret til sommermodus for kommende natt og morgendagen grunnet vedvarende varmt vær.
@@ -811,7 +1137,12 @@ actions:
                 {% else %}Driftsmodus uendret ({{ current_mode_raw if current_mode_raw != '' else 'ukjent' }}).
                 Utløsende regel: {{ decision_rule }}.{%- endif %}
                 {%- endif %}
-                {% if inkluder_begrunnelse %}{{ decision_reason_display }}{% endif %}
+                {% if level_notify_text %}{{ level_notify_text }}
+                {% endif %}
+                {%- if inkluder_begrunnelse %}{% if level_notify_text %}
+                {% endif %}{{ decision_reason_display }}{% if level_reason_text %}
+
+                {{ level_reason_text }}{% endif %}{% endif %}
                 {%- if missing_data_lines | count > 0 %}
 
                 Manglende data:
@@ -825,7 +1156,7 @@ actions:
     choose:
       - conditions:
           - condition: template
-            value_template: "{{ (not mode_changed) and (not is_manual_run) and major_data_missing and (pushover_destination | string | trim) != '' }}"
+            value_template: "{{ (not mode_changed) and (not level_changed) and (not is_manual_run) and major_data_missing and (pushover_destination | string | trim) != '' }}"
         sequence:
           - action: script.varsel_pushover_send_melding_webhome
             data:
@@ -839,6 +1170,23 @@ actions:
 
                 Manglende data:
                 {{ missing_data_text }}
+              destination: "{{ pushover_destination }}"
+              priority: "{{ pushover_priority | int(0) }}"
+              ttl_hours: "{{ pushover_ttl_hours }}"
+
+  - alias: Steg 25 - Varsel hvis hjelperen for temperaturnivå finnes, men har feil valg
+    choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ level_entity_exists and (not level_entity_valid) and (pushover_destination | string | trim) != '' }}"
+        sequence:
+          - action: script.varsel_pushover_send_melding_webhome
+            data:
+              title: "⚠️ Feil – Driftsmodus temperaturnivå"
+              message: >-
+                {{ io_level_entity }} finnes, men har ikke valgene {{ io_level_cold }}, {{ io_level_normal }} og {{ io_level_warm }}.
+                Tilgjengelige valg: {{ level_entity_options | join(', ') if (level_entity_options | count) > 0 else 'ingen' }}.
+                Temperaturnivå er ikke oppdatert. Driftsmodus {{ calculated_mode }} er satt som vanlig.
               destination: "{{ pushover_destination }}"
               priority: "{{ pushover_priority | int(0) }}"
               ttl_hours: "{{ pushover_ttl_hours }}"
