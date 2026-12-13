@@ -47,7 +47,7 @@ Et ekstra valg ved siden av VINTER/SOMMER som sier om været er ekstremt for år
 
 | Driftsmodus | KALDT | NORMAL | VARMT |
 |---|---|---|---|
-| VINTER | Svært kaldt (standard: laveste under −5 °C) | Vanlig vinter | Mildt, nær sommer (standard: høyeste inkl. sol over 15 °C) |
+| VINTER | Svært kaldt (standard: laveste under −5 °C) | Vanlig vinter | Mildt, nær sommer (standard: høyeste inkl. sol over 10 °C) |
 | SOMMER | Kjølig, nær vinter (standard: laveste under 8 °C) | Vanlig sommer | Svært varmt (standard: høyeste inkl. sol over 28 °C) |
 
 **Må jeg bruke temperaturnivå?**
@@ -110,7 +110,7 @@ Packagen lager også fem sensorer med tallene som avgjorde, til grafer og stegst
 | Innstilling | Standard | Forklaring |
 |---|---:|---|
 | VINTER – kaldt | −5 °C | KALDT når laveste temperatur neste døgn er under denne |
-| VINTER – varmt (nær sommer) | 15 °C | VARMT når høyeste temperatur neste døgn inkl. soltillegg er over denne |
+| VINTER – varmt (nær sommer) | 10 °C | VARMT når høyeste temperatur neste døgn inkl. soltillegg er over denne |
 | SOMMER – kaldt (nær vinter) | 8 °C | KALDT når laveste temperatur neste døgn er under denne |
 | SOMMER – varmt | 28 °C | VARMT når høyeste temperatur neste døgn inkl. soltillegg er over denne |
 | Hysterese temperaturnivå | 2 °C | Hvor langt temperaturen må gå tilbake forbi grensen før nivået blir NORMAL igjen |
@@ -169,20 +169,20 @@ Tekstene bruker ukedagen værvarselet gjelder for (man, tir, ons …), ikke «i 
 
 | Situasjon | Status (kort) | Utvidet forklaring |
 |---|---|---|
-| Vanlig vinter | VINTER · NORMAL: vintermåned (jan). | Ons mellom −3 og 1 °C. Normalt nivå er mellom −5 og 15 °C. |
+| Vanlig vinter | VINTER · NORMAL: vintermåned (jan). | Ons mellom −3 og 1 °C. Normalt nivå er mellom −5 og 10 °C. |
 | Kaldt i vinterperioden | VINTER · KALDT: ned mot −12,4 °C ons. | Vintermåned (jan). Ons mellom −12,4 og −6 °C. Kaldt er under −5 °C. |
 | Kaldt holdes (hysterese) | VINTER · KALDT: ned mot −4 °C fre (holdes til over −3 °C). | Vintermåned (jan). Fre mellom −4 og 0,5 °C. Kaldt er under −5 °C. |
-| Mild vinterdag | VINTER · NORMAL: vintermåned (feb). | Ons mellom 2 og 9 °C. Normalt nivå er mellom −5 og 15 °C. |
-| Kald vår | VINTER · NORMAL: ikke varmt nok for sommerdrift. | Ons mellom 2 og 10 °C. Normalt nivå er mellom −5 og 15 °C. |
-| Mild vår, nær sommer | VINTER · VARMT: opp mot 17 °C ons (med sol). | Ikke varmt nok for sommerdrift. Ons mellom 6 og 14 °C. Varmt er over 15 °C. |
+| Mild vinterdag | VINTER · NORMAL: vintermåned (feb). | Ons mellom 2 og 9 °C. Normalt nivå er mellom −5 og 10 °C. |
+| Kald vår | VINTER · NORMAL: ikke varmt nok for sommerdrift. | Ons mellom 2 og 9 °C. Normalt nivå er mellom −5 og 10 °C. |
+| Mild vår, nær sommer | VINTER · VARMT: opp mot 17 °C ons (med sol). | Ikke varmt nok for sommerdrift. Ons mellom 6 og 14 °C. Varmt er over 10 °C. |
 | Sommer starter | SOMMER · NORMAL: varmt vær over tid. | Ons mellom 11 og 23 °C. Normalt nivå er mellom 8 og 28 °C. |
 | Vanlig sommer | SOMMER · NORMAL: fortsatt varmt nok for sommerdrift. | Ons mellom 13 og 21 °C. Normalt nivå er mellom 8 og 28 °C. |
 | Hetebølge | SOMMER · VARMT: opp mot 30,4 °C ons (med sol). | Fortsatt varmt nok for sommerdrift. Ons mellom 17 og 27,4 °C. Varmt er over 28 °C. |
 | Kjølig sommernatt | SOMMER · KALDT: ned mot 6,5 °C ons. | Fortsatt varmt nok for sommerdrift. Ons mellom 6,5 og 20 °C. Kaldt er under 8 °C. |
 | Meldt ekstrem varme | SOMMER · VARMT: opp mot 29 °C ons (med sol). | Meldt svært varmt ons. Ons mellom 16 og 27 °C. Varmt er over 28 °C. |
-| Høst, tilbake til vinter | VINTER · NORMAL: ikke varmt nok for sommerdrift. | Ons mellom 7 og 13 °C. Normalt nivå er mellom −5 og 15 °C. |
-| Værvarselet mangler | VINTER · NORMAL: vintermåned (jan). Værvarselet mangler. | Fant ikke værvarselet for ons. Normalt nivå er mellom −5 og 15 °C. |
-| Temperaturdata mangler | VINTER · NORMAL: temperaturdata mangler, vintermåned (jan). | Ons mellom −3 og 1 °C. Normalt nivå er mellom −5 og 15 °C. |
+| Høst, tilbake til vinter | VINTER · NORMAL: ikke varmt nok for sommerdrift. | Ons mellom 4 og 9 °C. Normalt nivå er mellom −5 og 10 °C. |
+| Værvarselet mangler | VINTER · NORMAL: vintermåned (jan). Værvarselet mangler. | Fant ikke værvarselet for ons. Normalt nivå er mellom −5 og 10 °C. |
+| Temperaturdata mangler | VINTER · NORMAL: temperaturdata mangler, vintermåned (jan). | Ons mellom −3 og 1 °C. Normalt nivå er mellom −5 og 10 °C. |
 | Uten temperaturnivå-hjelper | VINTER: vintermåned (jan). | Ons mellom −12,4 og −6 °C. |
 | Varm dag, kald natt (sommer) | SOMMER · VARMT: opp mot 30 °C ons (med sol). | Fortsatt varmt nok for sommerdrift. Ons mellom 6 og 27 °C. Varmt er over 28 °C. |
 | Kald natt, mild dag (vinter) | VINTER · KALDT: ned mot −6 °C ons. | Ikke varmt nok for sommerdrift. Ons mellom −6 og 13 °C. Kaldt er under −5 °C. |
@@ -242,13 +242,13 @@ Er alt som før kl. 20:00, sendes ingenting.
 > **🔥 Driftsmodus VINTER · NORMAL**
 > Ingen endring (kjørt manuelt).
 > Vintermåned (jan).
-> Ons mellom −3 og 1 °C. Normalt nivå er mellom −5 og 15 °C.
+> Ons mellom −3 og 1 °C. Normalt nivå er mellom −5 og 10 °C.
 
 **Værvarselet mangler:**
 > **ℹ️ Driftsmodus uendret - manglende data**
 > Ingen endring.
 > Vintermåned (jan). Værvarselet mangler.
-> Fant ikke værvarselet for ons. Normalt nivå er mellom −5 og 15 °C.
+> Fant ikke værvarselet for ons. Normalt nivå er mellom −5 og 10 °C.
 
 **Uten hjelperen for temperaturnivå:**
 > **🔥 Driftsmodus VINTER**
@@ -267,7 +267,7 @@ Slår du på «Vis ekstra begrunnelse» (av som standard), kommer den detaljerte
 >
 > Begrunnelse temperaturnivå KALDT:
 > -✅ Laveste temperatur i morgen (-8) under grense for kaldt (-5).
-> -❌ Høyeste temperatur inkl. soltillegg (-4.5) over grense for varmt (15).
+> -❌ Høyeste temperatur inkl. soltillegg (-4.5) over grense for varmt (10).
 
 ## 9. Annet
 
