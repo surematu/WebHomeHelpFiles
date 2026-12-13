@@ -30,7 +30,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_automatisk_valg_varme_kjoling.md
 
-    Blueprint versjon: 2026.12.02
+    Blueprint versjon: 2026.12.03
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/driftsmodus_varme_kjoling_automatisk.yaml
   author: WebHome
@@ -215,7 +215,7 @@ blueprint:
 
         vinter_varmt_limit:
           name: VINTER – varmt (nær sommer) når høyeste temperatur inkl. soltillegg er over
-          default: 15
+          default: 10
           selector:
             number:
               min: -20
