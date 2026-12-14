@@ -998,7 +998,7 @@ actions:
         {% elif trigger_id == 'fault_shared_low' %}
           {{ fault_now_shared_low }}
         {% else %}
-          true
+          {{ true }}
         {% endif %}
       shared_blocks_ok: "{{ shared_mode and (fault_now_shared_low or fault_now_step) }}"
 
