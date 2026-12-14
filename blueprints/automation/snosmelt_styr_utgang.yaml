@@ -21,10 +21,16 @@ blueprint:
     - Ikke på: det er behov for snøsmelting, men utgangen er ikke PÅ (valgfri).
     - Planlagt sjekk på faste ukedager: påminnelse så lenge en feil står.
 
+    Delt måler (valgfri, for utganger uten egen effektmåler):
+    - Bruker en måler som også måler annet forbruk, f.eks. strømmåleren på inntaket.
+    - Minstenivå: utgangen er PÅ, men den delte måleren viser mindre enn forventet last.
+    - Sprangkontroll: ved vanlig inn- og utkobling sammenlignes måleren rett før og
+      rett etter. Utgangen kobles aldri ekstra bare for å måle.
+
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_snosmelt_styr_utgang.md
 
-    Blueprint versjon: 2026.11.05
+    Blueprint versjon: 2026.12.00
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/snosmelt_styr_utgang.yaml
@@ -175,6 +181,120 @@ blueprint:
           selector:
             entity:
               domain: input_boolean
+
+    delt_maler:
+      name: Delt måler (Valgfri)
+      icon: mdi:meter-electric
+      collapsed: true
+      input:
+        shared_power_sensor:
+          name: Delt måler – målt effekt (valgfri)
+          description: >
+            Effektmåler som også måler annet forbruk, f.eks. strømmåleren på inntaket.
+            Brukes når utgangen ikke har egen effektmåler. Tom = ikke i bruk.
+            Har utgangen egen måler, brukes «Effekt – målt last» under Overvåkning i stedet.
+          default: ""
+          selector:
+            entity:
+              domain: sensor
+
+        shared_power_expected:
+          name: Delt måler – forventet last fra utgangen
+          description: >
+            Hvor mye den delte måleren skal øke når denne utgangen legger inn.
+            Samme enhet som måleren (normalt W). 0 = ikke i bruk.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 100000
+              step: 1
+              mode: box
+
+        shared_min_pct:
+          name: Minstenivå – laveste godkjente andel (%)
+          description: >
+            Feil når utgangen er PÅ og den delte måleren viser mindre enn denne andelen
+            av forventet last i hele «Forsinkelse før feil». Annet forbruk kan bare løfte
+            måleren, så dette gir ikke falske varsler.
+          default: 80
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: box
+
+        shared_fail_counter:
+          name: Sprangkontroll – teller-hjelper (input_number) (valgfri)
+          description: >
+            Teller målinger på rad uten sprang. Tom = sprangkontrollen er av, og bare
+            minstenivå brukes. Lag én tall-hjelper per utgang (0–100, steg 1).
+            Sprangkontrollen brukes bare når pådrag er 100 %.
+          default: ""
+          selector:
+            entity:
+              domain: input_number
+
+        shared_step_fail_count:
+          name: Sprangkontroll – antall målinger på rad før feil
+          description: >
+            Så mange inn- eller utkoblinger på rad må mangle sprang før det meldes feil.
+            Målinger som er uklare teller ikke med, og nullstiller heller ikke telleren.
+          default: 2
+          selector:
+            number:
+              min: 1
+              max: 10
+              step: 1
+              mode: box
+
+        shared_step_delay_s:
+          name: Sprangkontroll – ventetid før kobling (sekunder)
+          description: >
+            Når «Snøsmelt behov» endrer seg (eller Home Assistant starter), ventes så
+            lenge før utgangen kobles. Erstatter den tilfeldige startforsinkelsen når
+            sprangkontrollen er i bruk, og gjelder både inn- og utkobling. Ventetiden
+            må være lang nok til at annet forbruk som slår inn samtidig har roet seg.
+            Deler flere utganger samme måler, gis de ulik ventetid (minst 60 sekunder
+            fra hverandre), så bare én kobler om gangen.
+          default: 150
+          selector:
+            number:
+              min: 0
+              max: 900
+              step: 10
+              unit_of_measurement: s
+              mode: box
+
+        shared_step_ok_pct:
+          name: Sprangkontroll – godkjent sprang (%)
+          description: >
+            Målingen er bestått når måleren sikkert har endret seg med minst denne
+            andelen av forventet last.
+          default: 60
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: box
+
+        shared_step_fail_pct:
+          name: Sprangkontroll – grense for ikke bestått (%)
+          description: >
+            Målingen er ikke bestått når måleren i beste fall har endret seg med mindre
+            enn denne andelen av forventet last. Mellom de to grensene er målingen uklar.
+          default: 25
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: box
 
     settings:
       name: Innstillinger
@@ -343,6 +463,11 @@ trigger_variables:
   tv_coil: !input coil_sensor
   tv_coil_expected: !input coil_expected
   tv_coil_min_pct: !input coil_min_pct
+  tv_shared: !input shared_power_sensor
+  tv_shared_expected: !input shared_power_expected
+  tv_shared_min_pct: !input shared_min_pct
+  tv_shared_counter: !input shared_fail_counter
+  tv_shared_step_delay_s: !input shared_step_delay_s
 
 triggers:
   # Pådrag under 100 %: pulsingen trenger en sjekk hvert minutt.
@@ -359,6 +484,8 @@ triggers:
 
   # Pådrag 100 %: utgangen står feil i forhold til behovet (f.eks. slått av/på for hånd).
   # Ventetiden er startforsinkelsen + 5 sekunder, så en vanlig innkobling ikke slår ut her.
+  # Med sprangkontroll (delt måler) er ventetiden «ventetid før kobling» + 90 sekunder
+  # til selve målingen + 5 sekunder.
   - trigger: template
     id: output_mismatch
     value_template: >-
@@ -366,7 +493,12 @@ triggers:
          and states(tv_switch) in ['on', 'off']
          and (is_state(tv_demand, 'on') != is_state(tv_switch, 'on')) }}
     for:
-      seconds: "{{ (tv_start_delay_max_s | int(0)) + 5 }}"
+      seconds: >-
+        {% set step_active = tv_shared is string and tv_shared != ''
+           and (tv_shared_expected | float(0)) > 0
+           and tv_shared_counter is string and tv_shared_counter != ''
+           and (tv_duty | float(100)) >= 100 %}
+        {{ ((tv_shared_step_delay_s | int(0)) + 90 + 5) if step_active else ((tv_start_delay_max_s | int(0)) + 5) }}
 
   - trigger: state
     entity_id: !input demand_entity
@@ -429,6 +561,18 @@ triggers:
     for:
       minutes: !input fault_delay_min
 
+  # Delt måler: utgangen er PÅ, men måleren viser mindre enn utgangens egen last.
+  - trigger: template
+    id: fault_shared_low
+    value_template: >-
+      {{ tv_shared is string and tv_shared != ''
+         and (tv_shared_expected | float(0)) > 0
+         and is_state(tv_switch, 'on')
+         and (states(tv_shared) | float(-1)) >= 0
+         and (states(tv_shared) | float(0)) < ((tv_shared_expected | float(0)) * (tv_shared_min_pct | float(80)) / 100) }}
+    for:
+      minutes: !input fault_delay_min
+
   - trigger: time
     at: !input check_time
     weekday: !input check_weekdays
@@ -473,6 +617,14 @@ actions:
       io_start_delay_max_s: !input start_delay_max_s
       io_period_min: !input period_min
       io_offset_min: !input offset_min
+      io_shared: !input shared_power_sensor
+      io_shared_expected: !input shared_power_expected
+      io_shared_min_pct: !input shared_min_pct
+      io_shared_counter: !input shared_fail_counter
+      io_shared_step_fail_count: !input shared_step_fail_count
+      io_shared_step_delay_s: !input shared_step_delay_s
+      io_shared_step_ok_pct: !input shared_step_ok_pct
+      io_shared_step_fail_pct: !input shared_step_fail_pct
       pushover_destination: !input pushover_destination
       pushover_priority: !input pushover_priority
       pushover_ttl_hours: !input pushover_ttl_hours
@@ -496,6 +648,7 @@ actions:
           'fault_coil_low': 'Overvåkning: lav spoleeffekt i hele forsinkelsen',
           'fault_stuck_on': 'Overvåkning: last mens utgangen er av i hele forsinkelsen',
           'fault_not_on': 'Overvåkning: behov, men utgangen ikke på i hele forsinkelsen',
+          'fault_shared_low': 'Overvåkning: delt måler under utgangens last i hele forsinkelsen',
           'ok_verified': 'Overvåkning: utgangen på og målingene normale i hele forsinkelsen',
           'scheduled_check': 'Planlagt sjekk',
           'manual_run': 'Kjørt manuelt'
@@ -540,8 +693,207 @@ actions:
         Behov {{ 'PÅ' if demand_on else 'AV' }} ({{ demand_state }}), pådrag {{ duty | int }} %{{ '' if (duty | float(100)) >= 100 else (' (fase ' ~ phase ~ ' av ' ~ period ~ ' min, på i ' ~ on_minutes ~ ' min)') }}
         → utgangen skal være {{ 'PÅ' if should_be_on else 'AV' }}. Utgangen er {{ current_switch_state }} → {{ planned_action | trim }}.
 
+  - alias: Steg 6-B – Delt måler – er minstenivå og sprangkontroll i bruk
+    variables:
+      shared_mode: "{{ io_shared is string and io_shared != '' and (io_shared_expected | float(0)) > 0 }}"
+      shared_counter_configured: "{{ io_shared_counter is string and (io_shared_counter | trim) != '' }}"
+      shared_step_active: "{{ shared_mode and shared_counter_configured and (duty | float(100)) >= 100 }}"
+      step_ok_limit: "{{ ((io_shared_expected | float(0)) * (io_shared_step_ok_pct | float(60)) / 100) | round(0) | int }}"
+      step_fail_limit: "{{ ((io_shared_expected | float(0)) * (io_shared_step_fail_pct | float(25)) / 100) | round(0) | int }}"
+
   - alias: Steg 7 – Sett utgangen hvis den står feil
     choose:
+      # Med sprangkontroll (delt måler): vent, mål før, koble, mål etter og vurder.
+      # Uten sprangkontroll brukes de to grenene under, som før.
+      - conditions:
+          - condition: template
+            value_template: "{{ shared_step_active and (planned_action | trim) in ['slå på', 'slå av'] }}"
+        sequence:
+          - alias: Steg 7-S1 – Sprangkontroll – retning og ventetid før kobling
+            variables:
+              step_direction: "{{ 'på' if should_be_on else 'av' }}"
+              step_delay_s: "{{ (io_shared_step_delay_s | int(0)) if trigger_id in ['demand_changed', 'ha_start'] else 0 }}"
+          - alias: Steg 7-S2 – Vent før kobling (kun når behovet endret seg eller HA startet)
+            if:
+              - condition: template
+                value_template: "{{ (step_delay_s | int(0)) > 0 }}"
+            then:
+              - delay:
+                  seconds: "{{ step_delay_s | int(0) }}"
+          - alias: Steg 7-S3 – Skal utgangen fortsatt kobles etter ventetiden
+            variables:
+              step_needed_after_wait: >-
+                {% if step_direction == 'på' %}
+                  {{ is_state(io_demand, 'on') and not is_state(io_switch, 'on') }}
+                {% else %}
+                  {{ not is_state(io_demand, 'on') and is_state(io_switch, 'on') }}
+                {% endif %}
+          - alias: Steg 7-S4 – Mål før, koble, mål etter og vurder spranget
+            if:
+              - condition: template
+                value_template: "{{ step_needed_after_wait }}"
+            then:
+              - alias: Steg 7-S4-A – Delt måler 30 sekunder før kobling
+                variables:
+                  step_before_1: "{{ states(io_shared) | float(-1) }}"
+              - delay:
+                  seconds: 10
+              - alias: Steg 7-S4-B – Delt måler 20 sekunder før kobling
+                variables:
+                  step_before_2: "{{ states(io_shared) | float(-1) }}"
+              - delay:
+                  seconds: 10
+              - alias: Steg 7-S4-C – Delt måler 10 sekunder før kobling
+                variables:
+                  step_before_3: "{{ states(io_shared) | float(-1) }}"
+              - delay:
+                  seconds: 10
+              - alias: Steg 7-S4-D – Delt måler rett før kobling, og om utgangen fortsatt skal kobles
+                variables:
+                  step_before_4: "{{ states(io_shared) | float(-1) }}"
+                  step_needed_now: >-
+                    {% if step_direction == 'på' %}
+                      {{ is_state(io_demand, 'on') and not is_state(io_switch, 'on') }}
+                    {% else %}
+                      {{ not is_state(io_demand, 'on') and is_state(io_switch, 'on') }}
+                    {% endif %}
+              - alias: Steg 7-S4-E – Koble utgangen
+                choose:
+                  - conditions:
+                      - condition: template
+                        value_template: "{{ step_needed_now and step_direction == 'på' }}"
+                    sequence:
+                      - action: switch.turn_on
+                        target:
+                          entity_id: "{{ io_switch }}"
+                        continue_on_error: true
+                  - conditions:
+                      - condition: template
+                        value_template: "{{ step_needed_now and step_direction == 'av' }}"
+                    sequence:
+                      - action: switch.turn_off
+                        target:
+                          entity_id: "{{ io_switch }}"
+                        continue_on_error: true
+              - delay:
+                  seconds: 10
+              - alias: Steg 7-S4-F – Delt måler 10 sekunder etter kobling
+                variables:
+                  step_after_1: "{{ states(io_shared) | float(-1) }}"
+              - delay:
+                  seconds: 10
+              - alias: Steg 7-S4-G – Delt måler 20 sekunder etter kobling
+                variables:
+                  step_after_2: "{{ states(io_shared) | float(-1) }}"
+              - delay:
+                  seconds: 10
+              - alias: Steg 7-S4-H – Delt måler 30 sekunder etter kobling, og utgangens tilstand
+                variables:
+                  step_after_3: "{{ states(io_shared) | float(-1) }}"
+                  step_switch_state_after: "{{ states(io_switch) }}"
+              - alias: Steg 7-S4-I – Samle målingene
+                variables:
+                  step_before_list: "{{ [step_before_1 | float(-1), step_before_2 | float(-1), step_before_3 | float(-1), step_before_4 | float(-1)] }}"
+                  step_after_list: "{{ [step_after_1 | float(-1), step_after_2 | float(-1), step_after_3 | float(-1)] }}"
+                  step_values_valid: "{{ ((step_before_list + step_after_list) | min) >= 0 }}"
+                  step_switched: "{{ step_needed_now and ((step_direction == 'på') == (step_switch_state_after == 'on')) and step_switch_state_after in ['on', 'off'] }}"
+              - alias: Steg 7-S4-J – Regn ut sikker og største mulige endring
+                variables:
+                  step_before_min: "{{ step_before_list | min | round(0) | int }}"
+                  step_before_max: "{{ step_before_list | max | round(0) | int }}"
+                  step_after_min: "{{ step_after_list | min | round(0) | int }}"
+                  step_after_max: "{{ step_after_list | max | round(0) | int }}"
+                  step_min_w: "{{ ((step_after_min | int(0)) - (step_before_max | int(0))) if step_direction == 'på' else ((step_before_min | int(0)) - (step_after_max | int(0))) }}"
+                  step_max_w: "{{ ((step_after_max | int(0)) - (step_before_min | int(0))) if step_direction == 'på' else ((step_before_max | int(0)) - (step_after_min | int(0))) }}"
+              - alias: Steg 7-S4-K – Dom over målingen
+                variables:
+                  step_verdict: >-
+                    {% if not step_needed_now %}avbrutt
+                    {% elif not step_values_valid or not step_switched %}ingen måling
+                    {% elif (step_min_w | float(0)) >= (step_ok_limit | float(0)) %}bestått
+                    {% elif (step_max_w | float(0)) < (step_fail_limit | float(0)) %}ikke bestått
+                    {% else %}uklar{% endif %}
+              - alias: Steg 7-S4-L – Teller for målinger på rad uten sprang
+                variables:
+                  step_count_before: "{{ states(io_shared_counter) | int(0) }}"
+                  step_count_max: "{{ state_attr(io_shared_counter, 'max') | int(100) }}"
+                  step_count_after: >-
+                    {% if (step_verdict | trim) == 'bestått' %}
+                      0
+                    {% elif (step_verdict | trim) == 'ikke bestått' %}
+                      {{ [(step_count_before | int(0)) + 1, step_count_max | int(100)] | min }}
+                    {% else %}
+                      {{ step_count_before | int(0) }}
+                    {% endif %}
+                  step_fault_reached: "{{ (step_verdict | trim) == 'ikke bestått' and (step_count_after | int(0)) >= (io_shared_step_fail_count | int(2)) }}"
+              - alias: Steg 7-S4-M – Oppsummering av sprangkontrollen
+                variables:
+                  step_table: >-
+                    {{ {
+                      'kobling': 'slått ' ~ step_direction,
+                      'for': step_before_list,
+                      'etter': step_after_list,
+                      'sikker_endring': step_min_w,
+                      'storste_mulige_endring': step_max_w,
+                      'forventet': io_shared_expected,
+                      'bestatt_fra': step_ok_limit,
+                      'ikke_bestatt_under': step_fail_limit,
+                      'dom': step_verdict | trim,
+                      'teller_for': step_count_before,
+                      'teller_etter': step_count_after,
+                      'feil_meldes': step_fault_reached
+                    } }}
+                  step_text: >-
+                    Utgangen ble slått {{ step_direction | upper }}. Delt måler før: {{ step_before_min }}–{{ step_before_max }},
+                    etter: {{ step_after_min }}–{{ step_after_max }}. Sikker endring {{ step_min_w }}, største mulige endring {{ step_max_w }}
+                    (forventet ca. {{ io_shared_expected }}, bestått fra {{ step_ok_limit }}, ikke bestått under {{ step_fail_limit }})
+                    → {{ step_verdict | trim }}. Målinger på rad uten sprang: {{ step_count_before }} → {{ step_count_after }}.
+              - alias: Steg 7-S4-N – Lagre telleren hvis den er endret
+                if:
+                  - condition: template
+                    value_template: "{{ (step_count_after | int(0)) != (step_count_before | int(0)) }}"
+                then:
+                  - action: input_number.set_value
+                    target:
+                      entity_id: "{{ io_shared_counter }}"
+                    data:
+                      value: "{{ step_count_after | int(0) }}"
+                    continue_on_error: true
+              - alias: Steg 7-S4-O – Feil når nok målinger på rad mangler sprang
+                if:
+                  - condition: template
+                    value_template: "{{ step_fault_reached }}"
+                then:
+                  - alias: Steg 7-S4-O1 – Feil-hjelper, feiltekst og om varsel skal sendes
+                    variables:
+                      step_latch_configured: "{{ io_fault_latch is string and (io_fault_latch | trim) != '' }}"
+                      step_latch_was_on: "{{ (io_fault_latch is string and (io_fault_latch | trim) != '') and is_state(io_fault_latch, 'on') }}"
+                      step_should_notify: "{{ (pushover_destination | string | trim) != '' and (not step_latch_configured or not step_latch_was_on) }}"
+                      step_fault_message: >-
+                        Utgangen ble slått {{ step_direction | upper }}, men den delte måleren endret seg ikke som forventet:
+                        fra {{ step_before_min }}–{{ step_before_max }} til {{ step_after_min }}–{{ step_after_max }}
+                        (forventet endring ca. {{ io_shared_expected }}). {{ step_count_after }} målinger på rad uten sprang.
+                        Sjekk sikring, kontaktor og varmekabel.
+                  - alias: Steg 7-S4-O2 – Slå på feil-hjelper (valgfri)
+                    if:
+                      - condition: template
+                        value_template: "{{ step_latch_configured and not step_latch_was_on }}"
+                    then:
+                      - action: input_boolean.turn_on
+                        target:
+                          entity_id: "{{ io_fault_latch }}"
+                  - alias: Steg 7-S4-O3 – Send feilvarsel
+                    if:
+                      - condition: template
+                        value_template: "{{ step_should_notify }}"
+                    then:
+                      - action: script.varsel_pushover_send_melding_webhome
+                        data:
+                          title: "🔔 Snøsmelt feil - {{ output_name | trim }}"
+                          message: "{{ step_fault_message | trim }}"
+                          destination: "{{ pushover_destination }}"
+                          priority: "{{ pushover_priority | int(0) }}"
+                          ttl_hours: "{{ pushover_ttl_hours }}"
       - conditions:
           - condition: template
             value_template: "{{ should_be_on and current_switch_state == 'off' }}"
@@ -585,12 +937,16 @@ actions:
       power_limit: "{{ ((io_power_expected | float(0)) * (io_power_min_pct | float(70)) / 100) | round(0) | int }}"
       coil_limit: "{{ ((io_coil_expected | float(0)) * (io_coil_min_pct | float(30)) / 100) | round(1) }}"
       stuck_limit: "{{ ((io_power_expected | float(0)) * (io_stuck_pct | float(10)) / 100) | round(0) | int }}"
+      shared_now: "{{ states(io_shared) | float(0) | round(0) | int if (io_shared is string and io_shared != '') else 0 }}"
+      shared_limit: "{{ ((io_shared_expected | float(0)) * (io_shared_min_pct | float(80)) / 100) | round(0) | int }}"
 
   - alias: Steg 9 – Hvilke overvåkninger er i bruk
     variables:
       has_power: "{{ io_power is string and io_power != '' and (io_power_expected | float(0)) > 0 and (states(io_power) | float(-1)) >= 0 }}"
       has_coil: "{{ io_coil is string and io_coil != '' and (io_coil_expected | float(0)) > 0 and (states(io_coil) | float(-1)) >= 0 }}"
       has_not_on_check: "{{ io_check_not_on and (duty | float(100)) >= 100 }}"
+      has_shared: "{{ shared_mode and (states(io_shared) | float(-1)) >= 0 }}"
+      shared_fail_count_now: "{{ (states(io_shared_counter) | int(0)) if shared_counter_configured else 0 }}"
 
   - alias: Steg 10 – Hvilke feil står akkurat nå
     variables:
@@ -598,6 +954,8 @@ actions:
       fault_now_power_low: "{{ has_power and switch_state_now == 'on' and (power_now | float(0)) < (power_limit | float(0)) }}"
       fault_now_coil_low: "{{ has_coil and switch_state_now == 'on' and (coil_now | float(0)) < (coil_limit | float(0)) }}"
       fault_now_stuck: "{{ has_power and switch_state_now == 'off' and (power_now | float(0)) > (stuck_limit | float(0)) }}"
+      fault_now_shared_low: "{{ has_shared and switch_state_now == 'on' and (shared_now | float(0)) < (shared_limit | float(0)) }}"
+      fault_now_step: "{{ shared_step_active and (shared_fail_count_now | int(0)) >= (io_shared_step_fail_count | int(2)) }}"
 
   - alias: Steg 11 – Overvåkningstabell – målt verdi mot grense for hver sjekk
     variables:
@@ -606,7 +964,9 @@ actions:
           {'sjekk': 'Ikke på ved behov', 'i_bruk': has_not_on_check, 'malt': 'utgang ' ~ switch_state_now, 'grense': 'on når behov', 'feil_na': fault_now_not_on},
           {'sjekk': 'Lav last', 'i_bruk': has_power, 'malt': power_now, 'grense': 'minst ' ~ power_limit, 'feil_na': fault_now_power_low},
           {'sjekk': 'Lav spoleeffekt', 'i_bruk': has_coil, 'malt': coil_now, 'grense': 'minst ' ~ coil_limit, 'feil_na': fault_now_coil_low},
-          {'sjekk': 'Henger inne', 'i_bruk': has_power, 'malt': power_now, 'grense': 'maks ' ~ stuck_limit ~ ' når av', 'feil_na': fault_now_stuck}
+          {'sjekk': 'Henger inne', 'i_bruk': has_power, 'malt': power_now, 'grense': 'maks ' ~ stuck_limit ~ ' når av', 'feil_na': fault_now_stuck},
+          {'sjekk': 'Delt måler – minstenivå', 'i_bruk': has_shared, 'malt': shared_now, 'grense': 'minst ' ~ shared_limit ~ ' når på', 'feil_na': fault_now_shared_low},
+          {'sjekk': 'Delt måler – sprangkontroll', 'i_bruk': shared_step_active, 'malt': shared_fail_count_now ~ ' på rad uten sprang', 'grense': 'under ' ~ io_shared_step_fail_count, 'feil_na': fault_now_step}
         ] }}
 
   - alias: Steg 12 – Feil-hjelper og om varsel kan sendes
@@ -623,13 +983,29 @@ actions:
         {% if fault_now_power_low %}{% set ns.l = ns.l + ['Lav last: ' ~ power_now ~ ' (grense ' ~ power_limit ~ ').'] %}{% endif %}
         {% if fault_now_coil_low %}{% set ns.l = ns.l + ['Lav spoleeffekt: ' ~ coil_now ~ ' (grense ' ~ coil_limit ~ ').'] %}{% endif %}
         {% if fault_now_stuck %}{% set ns.l = ns.l + ['Utgangen er AV, men det måles last: ' ~ power_now ~ '.'] %}{% endif %}
+        {% if fault_now_shared_low %}{% set ns.l = ns.l + ['Delt måler viser ' ~ shared_now ~ ', under utgangens egen last (grense ' ~ shared_limit ~ ').'] %}{% endif %}
+        {% if fault_now_step %}{% set ns.l = ns.l + [shared_fail_count_now ~ ' inn- eller utkoblinger på rad uten sprang på den delte måleren.'] %}{% endif %}
         {% if latch_was_on and ns.l | length == 0 %}{% set ns.l = ns.l + ['Feil er registrert tidligere og utgangen er ikke bekreftet OK siden.'] %}{% endif %}
         {{ ns.l }}
+
+  - alias: Steg 13-B – Står feilen fortsatt, og hindrer delt måler «bekreftet OK»
+    variables:
+      # Kjøringer står i kø mens sprangkontrollen venter og måler. «Ikke på» og
+      # «minstenivå» må derfor fortsatt gjelde når kjøringen kommer til.
+      fault_still_stands: >-
+        {% if trigger_id == 'fault_not_on' %}
+          {{ fault_now_not_on }}
+        {% elif trigger_id == 'fault_shared_low' %}
+          {{ fault_now_shared_low }}
+        {% else %}
+          {{ true }}
+        {% endif %}
+      shared_blocks_ok: "{{ shared_mode and (fault_now_shared_low or fault_now_step) }}"
 
   - alias: Steg 14 – Feil oppdaget av overvåkningen
     if:
       - condition: template
-        value_template: "{{ trigger_id in ['fault_power_low', 'fault_coil_low', 'fault_stuck_on', 'fault_not_on'] }}"
+        value_template: "{{ trigger_id in ['fault_power_low', 'fault_coil_low', 'fault_stuck_on', 'fault_not_on', 'fault_shared_low'] and fault_still_stands }}"
     then:
       - alias: Steg 14-A – Bygg feiltekst
         variables:
@@ -640,6 +1016,8 @@ actions:
               Det er behov for snøsmelting, men utgangen er ikke PÅ (tilstand: {{ switch_state_now }}). Sjekk at utgangen svarer og ikke er slått av manuelt.
             {% elif trigger_id == 'fault_coil_low' %}
               Utgangen er PÅ, men spoleeffekten er {{ coil_now }} (forventet ca. {{ io_coil_expected }}, grense {{ coil_limit }}). Sjekk reléutgang og kontaktorspole.
+            {% elif trigger_id == 'fault_shared_low' %}
+              Utgangen er PÅ, men den delte måleren viser bare {{ shared_now }}. Utgangen alene skal trekke ca. {{ io_shared_expected }} (grense {{ shared_limit }}). Sjekk sikring, kontaktor og varmekabel.
             {% else %}
               Utgangen er AV, men det måles fortsatt last: {{ power_now }} (grense {{ stuck_limit }}). Kontaktoren kan henge inne.
             {% endif %}
@@ -681,7 +1059,7 @@ actions:
   - alias: Steg 16 – Bekreftet OK igjen (kun med feil-hjelper)
     if:
       - condition: template
-        value_template: "{{ trigger_id == 'ok_verified' and latch_configured and latch_was_on }}"
+        value_template: "{{ trigger_id == 'ok_verified' and latch_configured and latch_was_on and not shared_blocks_ok }}"
     then:
       - alias: Steg 16-A – Slå av feil-hjelper
         action: input_boolean.turn_off
@@ -712,7 +1090,7 @@ actions:
             {{ output_name | trim }}
             Behov: {{ 'PÅ' if demand_on else 'AV' }} · Pådrag: {{ duty | int }} %
             Ønsket utgang: {{ 'PÅ' if should_be_on else 'AV' }} · Utgang var: {{ current_switch_state }}
-            Last: {{ power_now }} (grense {{ power_limit }}) · Spole: {{ coil_now }} (grense {{ coil_limit }})
+            Last: {{ power_now }} (grense {{ power_limit }}) · Spole: {{ coil_now }} (grense {{ coil_limit }}){{ ('\nDelt måler: ' ~ shared_now ~ ' (minst ' ~ shared_limit ~ ' når på) · Målinger på rad uten sprang: ' ~ shared_fail_count_now) if shared_mode else '' }}
           destination: "{{ pushover_destination }}"
           priority: "{{ pushover_priority | int(0) }}"
           ttl_hours: "{{ pushover_ttl_hours }}"

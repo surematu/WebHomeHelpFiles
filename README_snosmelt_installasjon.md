@@ -4,7 +4,7 @@ Oppskrift for å sette opp hele snøsmelt-løsningen på en ny Home Assistant-in
 
 Oppskriften er skrevet slik at den kan følges både for hånd og av en AI-assistent som jobber i nettleseren (se §9).
 
-Versjon: 2026.11.05
+Versjon: 2026.12.00
 
 ## 1. Hva løsningen består av
 
@@ -183,6 +183,17 @@ Mellom steg 2 og 3 er kontaktoren uten styring. Gjør stegene rett etter hverand
     coil_expected: 2.3
 ```
 
+**Uten egen effektmåler, men med en måler som også måler annet (delt måler):** legg til den delte måleren, forventet last og en tall-hjelper for sprangkontrollen. Automasjonen ser da om måleren gjør et sprang ved inn- og utkobling, og om den ligger over utgangens egen last mens utgangen står på. Se [README_snosmelt_styr_utgang.md](./README_snosmelt_styr_utgang.md) §2.4 og §6.
+
+```yaml
+    shared_power_sensor: sensor.strommaler_inntak_effekt
+    shared_power_expected: 2000
+    shared_fail_counter: input_number.snosmelt_io_ute_uten_sprang
+    fault_latch: input_boolean.snosmelt_io_ute_lastfeil
+```
+
+Lag de to hjelperne først: en tall-hjelper (0–100, steg 1) og en bryter-hjelper. Med sprangkontroll kobler utgangen ca. 3 minutter etter at driftsstatusen endret seg.
+
 **Kontroll:** med driftsstatus AV skal kontaktoren være av. Start manuell kjøring: kontaktoren skal gå inn innen den tilfeldige startforsinkelsen (0 til 30 s) og lasten skal komme opp på normalt nivå. Stopp manuell kjøring: kontaktoren skal gå ut.
 
 ## 7. Feilsensorer, fellesfeil og samlestatus
@@ -200,6 +211,7 @@ Bruk [packages/snosmelt_fellesfeil_eksempel.yaml](./packages/snosmelt_fellesfeil
 
 - **Grensen for lav last** settes til ca. 70 % av normal last, samme andel som standarden i «Styr utgang».
 - **Uten effektmåler** brukes spoleeffekten i feilsensoren i stedet for lasten: feil når bryteren er på og spolen trekker under ca. 30 % av normalt.
+- **Med delt måler og sprangkontroll** legges feil-hjelperen fra «Styr utgang» inn i feilsensoren (`or is_state('input_boolean.<...>_lastfeil', 'on')`). Regelen «driftsstatus PÅ og bryteren av» må da vente lenger enn robotens ventetid før kobling, f.eks. ved å kreve at driftsstatusen har vært PÅ i minst 6 minutter: `(now() - states.input_boolean.snosmelt_behov.last_changed).total_seconds() > 360`. Ellers gir hver start fellesfeil og varsel.
 - **Opprett robotene før feilsensorene.** Feilsensoren slår ut når roboten ikke finnes eller er av, og gir da fellesfeil og varsel etter ett minutt.
 - **Ett anlegg, én utgang:** behold de samme nivåene (utgang → «tavle» → fellesfeil), med ett navn for stedet, f.eks. «Snøsmelt - Oppkjørsel Feil» og «Snøsmelt - Oppkjørsel Status». Da er dashbord og sensorer like på alle anlegg.
 - **Navn:** feilsensoren til en kontaktor følger navnet til bryteren med « Feil» bak. Alt annet har prefikset «Snøsmelt - ».

@@ -197,7 +197,7 @@ Detaljert funksjonsbeskrivelse:
 
 ### snosmelt_styr_utgang.yaml — Snøsmelt - Styr utgang
 
-Styrer én utgang (f.eks. en kontaktor for varmekabel) ut fra «Snøsmelt behov» fra automasjonen «Snøsmelt - Hent data». Det lages én automasjon per utgang, slik at en enkelt kontaktor kan settes i manuell ved å skru av sin egen automasjon. Automasjonen kan også overvåke last og spoleeffekt og sende varsel via Pushover når utgangen er PÅ uten at det trekkes forventet effekt.
+Styrer én utgang (f.eks. en kontaktor for varmekabel) ut fra «Snøsmelt behov» fra automasjonen «Snøsmelt - Hent data». Det lages én automasjon per utgang, slik at en enkelt kontaktor kan settes i manuell ved å skru av sin egen automasjon. Automasjonen kan også overvåke last og spoleeffekt og sende varsel via Pushover når utgangen er PÅ uten at det trekkes forventet effekt. Har utgangen ikke egen effektmåler, kan den overvåkes mot en delt måler (f.eks. strømmåleren på inntaket): automasjonen ser om måleren gjør et sprang når utgangen kobles inn og ut, uten å koble noe ekstra.
 
 Detaljert funksjonsbeskrivelse:
 - [README_snosmelt_styr_utgang.md](./README_snosmelt_styr_utgang.md)
