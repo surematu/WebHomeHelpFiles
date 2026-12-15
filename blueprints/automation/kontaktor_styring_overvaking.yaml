@@ -1,0 +1,1360 @@
+blueprint:
+  name: Kontaktor - Styring og overvåking (WebHome Automation)
+  description: >
+    UNDER UTPRØVING. Felles blueprint for ÉN kontaktor, enten den bare skal overvåkes eller også
+    styres. Skal på sikt erstatte «Kontaktor - Overvåking» og «Snøsmelt - Styr utgang».
+    Lag én automasjon per kontaktor, med navnet «<navn på bryteren> - Robot».
+
+    Ønsket tilstand:
+    - Alltid PÅ (f.eks. varmtvannsbereder).
+    - Følger en entitet (f.eks. «Snøsmelt behov»).
+    - Ingen fast tilstand (styres av noe annet, f.eks. utelys på tidsstyring).
+
+    Styring (valgfri, standard av): automasjonen setter utgangen slik ønsket tilstand
+    sier. Standard er at den bare overvåker.
+
+    Sjekker (hver sjekk er valgfri og må vare sammenhengende før det er feil):
+    - Feil tilstand: kontaktoren står ikke slik ønsket tilstand sier.
+    - Spole: kontaktoren er PÅ, men spolen trekker ikke forventet effekt.
+    - Ingen last: kontaktoren er PÅ, men det måles (nesten) ingen last.
+    - Ikke full last: lasten har ikke nådd full effekt på mange timer.
+    - Henger inne: kontaktoren er AV, men det måles fortsatt last.
+    - Vern: reléet melder overstrøm, overoppheting e.l.
+    - Hovedmåler: for kontaktorer uten egen måler. Ser om tavlas hovedmåler ligger over
+      kontaktorens egen last mens den er PÅ, og om måleren gjør et sprang når
+      kontaktoren kobles inn og ut. Kontaktoren kobles aldri ekstra bare for å måle.
+
+    Pulsing: automasjonen pulser ikke selv. Skal en last pulses, gjør noe annet det ved
+    å skru «ønsket tilstand»-entiteten av og på. Sjekkene gjelder bare mens kontaktoren
+    står stille lenge nok, så korte pulser gir ikke feil.
+
+    Forslag til verdier står i beskrivelsen av hver innstilling.
+
+    Dokumentasjon/wiki:
+    https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_styring_overvaking.md
+
+    Blueprint versjon: 2026.12.00
+
+  domain: automation
+  source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_styring_overvaking.yaml
+  author: WebHome
+  homeassistant:
+    min_version: 2025.11.0
+
+  input:
+    main:
+      name: Hovedinnganger
+      icon: mdi:electric-switch
+      input:
+        output_switch:
+          name: Utgang (kontaktor)
+          description: Bryteren (reléutgangen) som styrer kontaktoren.
+          selector:
+            entity:
+              domain: switch
+
+        output_name:
+          name: Navn i varsel (valgfri)
+          description: Brukes i varseltittel. Tom = navnet til bryteren.
+          default: ""
+          selector:
+            text:
+
+        notify_prefix:
+          name: Anlegg i varseltittel
+          description: >
+            Første ord i varseltittelen, f.eks. «Tappevann» gir
+            «🔔 Tappevann feil - <navn>».
+          default: Kontaktor
+          selector:
+            text:
+
+        expected_state:
+          name: Ønsket tilstand
+          description: >
+            «Alltid PÅ» = kontaktoren skal alltid ligge inne (varmtvannsbereder).
+            «Følger en entitet» = kontaktoren skal være PÅ når entiteten under er PÅ,
+            og AV ellers (snøsmelting).
+            «Ingen fast tilstand» = kontaktoren styres av noe annet (utelys på
+            tidsstyring). Da sjekkes spole og last bare når den er PÅ, og «henger inne»
+            når den er AV.
+          default: alltid_pa
+          selector:
+            select:
+              mode: list
+              options:
+                - { label: Alltid PÅ, value: alltid_pa }
+                - { label: Følger en entitet, value: folger }
+                - { label: Ingen fast tilstand (styres av noe annet), value: ingen }
+
+        desired_entity:
+          name: Ønsket tilstand – entitet (valgfri)
+          description: >
+            Brukes bare med «Følger en entitet». Kontaktoren skal være PÅ når denne er
+            PÅ. Snøsmelt: «Snøsmelt behov» (input_boolean.snosmelt_behov).
+            Utilgjengelig eller ukjent tolkes som AV.
+          default: ""
+          selector:
+            entity:
+              domain:
+                - input_boolean
+                - binary_sensor
+                - switch
+                - schedule
+
+        control_output:
+          name: Styr utgangen etter ønsket tilstand
+          description: >
+            Av (standard) = automasjonen bare overvåker og varsler.
+            På = automasjonen setter utgangen selv.
+            Snøsmelt: på. Varmtvannsbereder: av, eller på hvis den skal slås PÅ igjen
+            av seg selv. Utelys og annet med «Ingen fast tilstand»: av.
+            Med «Alltid PÅ» slås kontaktoren PÅ igjen når den har stått AV i
+            «Feil tilstand – forsinkelse». Med «Følger en entitet» kobles den inn og ut
+            når entiteten endrer seg. Ikke la to automasjoner styre samme utgang.
+          default: false
+          selector:
+            boolean:
+
+        switch_delay_s:
+          name: Ventetid før innkobling (sekunder)
+          description: >
+            Brukes bare når automasjonen styrer og ønsket tilstand nettopp ble PÅ
+            (eller Home Assistant startet). Med sprangkontroll mot hovedmåler gjelder
+            ventetiden også utkobling.
+            Snøsmelt med egen måler: 0. Snøsmelt med hovedmåler: 150, slik at annet
+            forbruk som slår inn samtidig har roet seg. Deler flere kontaktorer samme
+            hovedmåler, gis de ulik ventetid, minst 60 sekunder fra hverandre.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 1800
+              step: 5
+              unit_of_measurement: s
+              mode: box
+
+        switch_delay_random_s:
+          name: Tilfeldig tillegg til ventetiden – maks (sekunder)
+          description: >
+            Et tilfeldig antall sekunder mellom 0 og denne verdien legges til
+            ventetiden før innkobling, slik at mange kontaktorer ikke legger inn i
+            samme sekund. Snøsmelt med egen måler: 30. Med hovedmåler: 0.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 120
+              step: 1
+              unit_of_measurement: s
+              mode: box
+
+        fault_latch:
+          name: Feil-hjelper (input_boolean) (valgfri)
+          description: >
+            Slås PÅ ved feil og AV når kontaktoren igjen er bekreftet OK. Brukes til
+            feillampe i dashbord og tavlestatus, og gir varsel når feilen er borte.
+            Anbefalt navn: «<navn på bryteren> Feil».
+          default: ""
+          selector:
+            entity:
+              domain: input_boolean
+
+    spole:
+      name: Spole (Valgfri)
+      icon: mdi:magnet-on
+      collapsed: true
+      input:
+        coil_sensor:
+          name: Spole – målt effekt (valgfri)
+          description: >
+            Sensor som måler effekten til kontaktorspolen (f.eks. effektmåling på
+            reléutgangen). Tom = ingen sjekk av spolen.
+          default: ""
+          selector:
+            entity:
+              domain: sensor
+
+        coil_expected:
+          name: Spole – forventet effekt
+          description: Normal spoleeffekt når kontaktoren ligger inne (normalt W). 0 = sjekken er av.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 1000
+              step: 0.1
+              mode: box
+
+        coil_min_pct:
+          name: Spole – laveste godkjente andel (%)
+          description: Feil når målt spoleeffekt er under denne andelen av forventet.
+          default: 30
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: box
+
+        coil_delay_min:
+          name: Spole – forsinkelse før feil (minutter)
+          description: 2 minutter passer for både snøsmelt, bereder og utelys.
+          default: 2
+          selector:
+            number:
+              min: 1
+              max: 60
+              step: 1
+              unit_of_measurement: min
+              mode: box
+
+    last:
+      name: Last (Valgfri)
+      icon: mdi:flash
+      collapsed: true
+      input:
+        power_sensor:
+          name: Last – målt effekt (valgfri)
+          description: Sensor som måler effekten til lasten. Tom = ingen sjekk av last.
+          default: ""
+          selector:
+            entity:
+              domain: sensor
+
+        power_full:
+          name: Last – full effekt
+          description: >
+            Effekten sensoren normalt viser når hele lasten er inne (samme enhet som
+            sensoren, normalt W). Bruk det sensoren faktisk viser, ikke merkeeffekten.
+            0 = alle lastsjekker er av.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 1000000
+              step: 1
+              mode: box
+
+        no_load_pct:
+          name: Ingen last – grense (%)
+          description: >
+            Feil når kontaktoren er PÅ og lasten er under denne andelen av full effekt.
+            Varmtvannsbereder: 10 (elementet kobler ut på termostat). Snøsmelt med fast
+            varmekabel: 70. Utelys: 50.
+          default: 10
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: box
+
+        no_load_delay_min:
+          name: Ingen last – forsinkelse før feil (minutter)
+          description: >
+            Må være lengre enn normale pauser i lasten (f.eks. når en termostat har
+            koblet ut). Varmtvannsbereder: 60 eller mer. Snøsmelt med fast varmekabel: 2.
+            Utelys: 60.
+          default: 60
+          selector:
+            number:
+              min: 1
+              max: 1440
+              step: 1
+              unit_of_measurement: min
+              mode: box
+
+        not_full_pct:
+          name: Ikke full last – grense (%)
+          description: >
+            Feil når lasten ikke har vært over denne andelen av full effekt i hele
+            perioden under. 0 = sjekken er av. Varmtvannsbereder: 80 over 72 timer.
+            Snøsmelt og utelys: 0, fordi de sjelden står på så lenge sammenhengende.
+          default: 80
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: box
+
+        not_full_hours:
+          name: Ikke full last – periode (timer)
+          default: 72
+          selector:
+            number:
+              min: 1
+              max: 168
+              step: 1
+              unit_of_measurement: h
+              mode: box
+
+        stuck_pct:
+          name: Henger inne – grense (%)
+          description: Feil når kontaktoren er AV, men lasten er over denne andelen av full effekt.
+          default: 10
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: box
+
+        stuck_delay_min:
+          name: Henger inne – forsinkelse før feil (minutter)
+          default: 2
+          selector:
+            number:
+              min: 1
+              max: 60
+              step: 1
+              unit_of_measurement: min
+              mode: box
+
+    andre:
+      name: Andre sjekker og styring
+      icon: mdi:tune
+      collapsed: true
+      input:
+        not_on_delay_min:
+          name: Feil tilstand – forsinkelse før feil (minutter)
+          description: >
+            Feil når kontaktoren ikke har stått slik ønsket tilstand sier så lenge.
+            Brukes ikke med «Ingen fast tilstand». Må være lengre enn ventetiden før
+            innkobling pluss 2 minutter. Bereder: 5. Snøsmelt: 5, eller 6 med
+            hovedmåler og 150 sekunder ventetid.
+          default: 5
+          selector:
+            number:
+              min: 1
+              max: 60
+              step: 1
+              unit_of_measurement: min
+              mode: box
+
+        protection_sensors:
+          name: Vern fra reléet (valgfri)
+          description: >
+            binary_sensor-er som melder vern/feil fra reléet, f.eks. Shelly
+            «Overcurrent», «Overheating», «Overvoltage» og «Overpowering».
+            Feil når én av dem er PÅ.
+          default: []
+          selector:
+            entity:
+              domain: binary_sensor
+              multiple: true
+
+        protection_delay_min:
+          name: Vern – forsinkelse før feil (minutter)
+          default: 1
+          selector:
+            number:
+              min: 1
+              max: 60
+              step: 1
+              unit_of_measurement: min
+              mode: box
+
+    hovedmaler:
+      name: Hovedmåler (Valgfri)
+      icon: mdi:meter-electric
+      collapsed: true
+      input:
+        main_meter_sensor:
+          name: Hovedmåler – målt effekt (valgfri)
+          description: >
+            Effektmåler som også måler annet forbruk, f.eks. inntaket til tavla
+            kontaktoren står i. Brukes når kontaktoren ikke har egen måler.
+            Velg måleren for riktig tavle. Tom = ikke i bruk.
+          default: ""
+          selector:
+            entity:
+              domain: sensor
+
+        main_meter_expected:
+          name: Hovedmåler – kontaktorens egen last
+          description: >
+            Hvor mye hovedmåleren øker når denne kontaktoren legger inn. Samme enhet
+            som måleren (normalt W). Sett den heller for lavt enn for høyt: er den for
+            høy, kan minstenivået gi falsk feil. 0 = ikke i bruk.
+          default: 0
+          selector:
+            number:
+              min: 0
+              max: 1000000
+              step: 1
+              mode: box
+
+        main_min_pct:
+          name: Minstenivå – laveste godkjente andel (%)
+          description: >
+            Feil når kontaktoren er PÅ og hovedmåleren viser under denne andelen av
+            kontaktorens egen last. Annet forbruk kan bare løfte måleren, så dette gir
+            ikke falsk feil. Brukes ikke for laster som kobler ut på egen termostat
+            (bereder), sett da 0. 0 = sjekken er av.
+          default: 80
+          selector:
+            number:
+              min: 0
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: box
+
+        main_min_delay_min:
+          name: Minstenivå – forsinkelse før feil (minutter)
+          default: 2
+          selector:
+            number:
+              min: 1
+              max: 1440
+              step: 1
+              unit_of_measurement: min
+              mode: box
+
+        main_step_counter:
+          name: Sprangkontroll – teller-hjelper (input_number) (valgfri)
+          description: >
+            Teller inn- og utkoblinger på rad uten sprang på hovedmåleren. Tom =
+            sprangkontrollen er av. Lag én tall-hjelper per kontaktor (0–100, steg 1).
+            Sprangkontrollen kjører bare når automasjonen selv kobler kontaktoren.
+          default: ""
+          selector:
+            entity:
+              domain: input_number
+
+        main_step_fail_count:
+          name: Sprangkontroll – antall på rad før feil
+          description: >
+            Så mange koblinger på rad må mangle sprang før det meldes feil. Uklare
+            målinger teller ikke og nullstiller ikke. 2 er laveste anbefalte verdi.
+          default: 2
+          selector:
+            number:
+              min: 1
+              max: 10
+              step: 1
+              mode: box
+
+        main_step_ok_pct:
+          name: Sprangkontroll – godkjent sprang (%)
+          description: Bestått når måleren sikkert har endret seg med minst denne andelen av kontaktorens last.
+          default: 60
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: box
+
+        main_step_fail_pct:
+          name: Sprangkontroll – grense for ikke bestått (%)
+          description: Ikke bestått når måleren i beste fall har endret seg med mindre enn denne andelen. Mellom grensene er målingen uklar.
+          default: 25
+          selector:
+            number:
+              min: 1
+              max: 100
+              step: 1
+              unit_of_measurement: "%"
+              mode: box
+
+    varsling:
+      name: Varsling (Valgfri)
+      icon: mdi:bell
+      collapsed: true
+      input:
+        pushover_destination:
+          name: Pushover destination (valgfri)
+          description: >
+            Trengs normalt ikke å justeres. Ved flere ulike grupper kan denne justeres
+            slik at den blir sendt ulikt.
+          default: pushover
+          selector:
+            text:
+
+        pushover_priority:
+          name: Pushover priority
+          description: >
+            −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd),
+            1 (Høy prioritet, rødt varsel, omgår stilleperiode),
+            2 (nødvarsel som gjentas til det bekreftes).
+          default: 1
+          selector:
+            number:
+              min: -2
+              max: 2
+              step: 1
+              mode: box
+
+        pushover_ttl_hours:
+          name: Levetid varsel (timer)
+          description: Hvor lenge skal varslet være synlig før det forsvinner?
+          default: 168
+          selector:
+            number:
+              min: 0
+              max: 168
+              step: 1
+              unit_of_measurement: h
+              mode: box
+
+        pushover_priority_not_full:
+          name: Pushover priority – «Ikke full last»
+          description: >
+            Egen prioritet for «Ikke full last», som oftest betyr redusert effekt og
+            ikke stopp. Samme skala som over.
+          default: 0
+          selector:
+            number:
+              min: -2
+              max: 2
+              step: 1
+              mode: box
+
+        send_scheduled_reminder:
+          name: Påminnelse på faste ukedager
+          description: >
+            Sender en påminnelse på valgte ukedager hvis en feil fortsatt står. Slå av
+            når «Kontaktor - Fellesfeil varsel» sender en samlet påminnelse for hele
+            anlegget, så det ikke blir dobbeltvarsling.
+          default: true
+          selector:
+            boolean:
+
+        check_time:
+          name: Tid for planlagt sjekk
+          description: >
+            På valgte ukedager sendes en påminnelse hvis en feil fortsatt står (hvis
+            påminnelse er slått på), og feil-hjelperen nullstilles hvis kontaktoren er OK.
+          default: "09:00:00"
+          selector:
+            time:
+
+        check_weekdays:
+          name: Ukedag(er) for planlagt sjekk
+          default:
+            - wed
+          selector:
+            select:
+              multiple: true
+              mode: list
+              options:
+                - { label: Mandag, value: mon }
+                - { label: Tirsdag, value: tue }
+                - { label: Onsdag, value: wed }
+                - { label: Torsdag, value: thu }
+                - { label: Fredag, value: fri }
+                - { label: Lørdag, value: sat }
+                - { label: Søndag, value: sun }
+
+        varsel_ved_ok:
+          name: Send varsel når feilen er borte
+          description: Krever at «Feil-hjelper» er valgt. Sender varsel når kontaktoren igjen er bekreftet OK.
+          default: true
+          selector:
+            boolean:
+
+    avansert:
+      name: Avansert
+      icon: mdi:cog
+      collapsed: true
+      input:
+        varsel_ved_manuell_kjoring:
+          name: Send varsel ved manuell kjøring
+          description: >
+            Sett til true for å sende varsel når automasjonen kjøres manuelt.
+            Sett til false for å ikke sende varsel ved manuell kjøring.
+          default: true
+          selector:
+            boolean:
+
+mode: queued
+max: 10
+
+# Flere lagrede kjøringer i sporloggen enn standard (5), så hendelser ikke forsvinner så fort.
+trace:
+  stored_traces: 30
+
+trigger_variables:
+  tv_switch: !input output_switch
+  tv_expected: !input expected_state
+  tv_coil: !input coil_sensor
+  tv_coil_expected: !input coil_expected
+  tv_coil_min_pct: !input coil_min_pct
+  tv_power: !input power_sensor
+  tv_power_full: !input power_full
+  tv_no_load_pct: !input no_load_pct
+  tv_not_full_pct: !input not_full_pct
+  tv_stuck_pct: !input stuck_pct
+  tv_protection: !input protection_sensors
+  tv_control: !input control_output
+  tv_desired: !input desired_entity
+  tv_switch_delay_s: !input switch_delay_s
+  tv_switch_delay_random_s: !input switch_delay_random_s
+  tv_main: !input main_meter_sensor
+  tv_main_expected: !input main_meter_expected
+  tv_main_min_pct: !input main_min_pct
+  tv_main_counter: !input main_step_counter
+  tv_latch: !input fault_latch
+
+triggers:
+  # Kontaktoren står ikke slik ønsket tilstand sier.
+  - trigger: template
+    id: fault_wrong_state
+    value_template: >-
+      {{ ((tv_expected == 'alltid_pa' or (tv_expected == 'folger' and tv_desired is string and tv_desired != '' and is_state(tv_desired, 'on'))) and not is_state(tv_switch, 'on'))
+         or ((tv_expected == 'folger' and tv_desired is string and tv_desired != '' and not is_state(tv_desired, 'on')) and is_state(tv_switch, 'on')) }}
+    for:
+      minutes: !input not_on_delay_min
+
+  # Styring: ønsket tilstand ble PÅ.
+  - trigger: template
+    id: desired_on
+    value_template: "{{ tv_control and tv_expected == 'folger' and tv_desired is string and tv_desired != '' and is_state(tv_desired, 'on') }}"
+
+  # Styring: ønsket tilstand ble AV (eller utilgjengelig).
+  - trigger: template
+    id: desired_off
+    value_template: "{{ tv_control and (tv_expected == 'folger' and tv_desired is string and tv_desired != '' and not is_state(tv_desired, 'on')) }}"
+
+  # Styring: utgangen står feil i forhold til ønsket tilstand (f.eks. slått av eller på
+  # for hånd). Ventetiden dekker ventetid før innkobling og en eventuell sprangmåling.
+  - trigger: template
+    id: output_mismatch
+    value_template: >-
+      {{ tv_control and tv_expected == 'folger'
+         and states(tv_switch) in ['on', 'off']
+         and (((tv_expected == 'alltid_pa' or (tv_expected == 'folger' and tv_desired is string and tv_desired != '' and is_state(tv_desired, 'on'))) and is_state(tv_switch, 'off')) or ((tv_expected == 'folger' and tv_desired is string and tv_desired != '' and not is_state(tv_desired, 'on')) and is_state(tv_switch, 'on'))) }}
+    for:
+      seconds: "{{ (tv_switch_delay_s | int(0)) + (tv_switch_delay_random_s | int(0)) + 95 }}"
+
+  - trigger: state
+    entity_id: !input output_switch
+    from: "unavailable"
+    id: switch_recovered
+
+  # Kontaktoren er PÅ, men spolen trekker for lite.
+  - trigger: template
+    id: fault_coil_low
+    value_template: >-
+      {{ tv_coil is string and tv_coil != ''
+         and (tv_coil_expected | float(0)) > 0
+         and is_state(tv_switch, 'on')
+         and (states(tv_coil) | float(-1)) >= 0
+         and (states(tv_coil) | float(0)) < ((tv_coil_expected | float(0)) * (tv_coil_min_pct | float(30)) / 100) }}
+    for:
+      minutes: !input coil_delay_min
+
+  # Kontaktoren er PÅ, men det måles (nesten) ingen last.
+  - trigger: template
+    id: fault_no_load
+    value_template: >-
+      {{ tv_power is string and tv_power != ''
+         and (tv_power_full | float(0)) > 0
+         and is_state(tv_switch, 'on')
+         and (states(tv_power) | float(-1)) >= 0
+         and (states(tv_power) | float(0)) < ((tv_power_full | float(0)) * (tv_no_load_pct | float(10)) / 100) }}
+    for:
+      minutes: !input no_load_delay_min
+
+  # Lasten har ikke vært oppe på full effekt i hele perioden.
+  - trigger: template
+    id: fault_not_full
+    value_template: >-
+      {{ tv_power is string and tv_power != ''
+         and (tv_power_full | float(0)) > 0
+         and (tv_not_full_pct | float(0)) > 0
+         and is_state(tv_switch, 'on')
+         and (states(tv_power) | float(-1)) >= 0
+         and (states(tv_power) | float(0)) < ((tv_power_full | float(0)) * (tv_not_full_pct | float(0)) / 100) }}
+    for:
+      hours: !input not_full_hours
+
+  # Kontaktoren er AV, men det måles fortsatt last.
+  - trigger: template
+    id: fault_stuck_on
+    value_template: >-
+      {{ tv_power is string and tv_power != ''
+         and (tv_power_full | float(0)) > 0
+         and is_state(tv_switch, 'off')
+         and (states(tv_power) | float(0)) > ((tv_power_full | float(0)) * (tv_stuck_pct | float(10)) / 100) }}
+    for:
+      minutes: !input stuck_delay_min
+
+  # Hovedmåler: kontaktoren er PÅ, men måleren viser mindre enn kontaktorens egen last.
+  - trigger: template
+    id: fault_main_low
+    value_template: >-
+      {{ tv_main is string and tv_main != ''
+         and (tv_main_expected | float(0)) > 0
+         and (tv_main_min_pct | float(0)) > 0
+         and is_state(tv_switch, 'on')
+         and (states(tv_main) | float(-1)) >= 0
+         and (states(tv_main) | float(0)) < ((tv_main_expected | float(0)) * (tv_main_min_pct | float(0)) / 100) }}
+    for:
+      minutes: !input main_min_delay_min
+
+  # Reléet melder vern (overstrøm, overoppheting osv.).
+  - trigger: template
+    id: fault_protection
+    value_template: >-
+      {% set prot = ([tv_protection] if tv_protection is string else (tv_protection or [])) | reject('eq', '') | list %}
+      {{ prot | select('is_state', 'on') | list | count > 0 }}
+    for:
+      minutes: !input protection_delay_min
+
+  # Bekreftet OK: kontaktoren er PÅ og målingene er normale (eller AV uten last når den
+  # ikke skal være alltid PÅ). Bare aktuell når feil-hjelperen står PÅ, slik at
+  # sporloggen ikke fylles med kjøringer som ikke gjør noe.
+  - trigger: template
+    id: ok_verified
+    value_template: >-
+      {% set latch_on = tv_latch is string and tv_latch != '' and is_state(tv_latch, 'on') %}
+      {% set has_coil = tv_coil is string and tv_coil != '' and (tv_coil_expected | float(0)) > 0 %}
+      {% set has_power = tv_power is string and tv_power != '' and (tv_power_full | float(0)) > 0 %}
+      {% set prot = ([tv_protection] if tv_protection is string else (tv_protection or [])) | reject('eq', '') | list %}
+      {% set prot_ok = prot | select('is_state', 'on') | list | count == 0 %}
+      {% set ok_pct = (tv_not_full_pct | float(0)) if (tv_not_full_pct | float(0)) > 0 else (tv_no_load_pct | float(10)) %}
+      {% if not latch_on %}
+        false
+      {% elif is_state(tv_switch, 'on') %}
+        {% set coil_ok = (not has_coil) or (states(tv_coil) | float(-1)) >= ((tv_coil_expected | float(0)) * (tv_coil_min_pct | float(30)) / 100) %}
+        {% set power_ok = (not has_power) or (states(tv_power) | float(-1)) >= ((tv_power_full | float(0)) * ok_pct / 100) %}
+        {{ coil_ok and power_ok and prot_ok and not (tv_expected == 'folger' and tv_desired is string and tv_desired != '' and not is_state(tv_desired, 'on')) }}
+      {% elif not (tv_expected == 'alltid_pa' or (tv_expected == 'folger' and tv_desired is string and tv_desired != '' and is_state(tv_desired, 'on'))) and is_state(tv_switch, 'off') %}
+        {% set stuck_ok = (not has_power) or ((states(tv_power) | float(-1)) >= 0 and (states(tv_power) | float(0)) <= ((tv_power_full | float(0)) * (tv_stuck_pct | float(10)) / 100)) %}
+        {{ stuck_ok and prot_ok }}
+      {% else %}
+        false
+      {% endif %}
+    for:
+      minutes: 2
+
+  # Kun når automasjonen styrer: sikkerhetssjekk og nytt forsøk hvert 15. minutt.
+  - trigger: time_pattern
+    minutes: /15
+    id: retry_check
+    enabled: "{{ tv_control and tv_expected in ['alltid_pa', 'folger'] }}"
+
+  - trigger: time
+    at: !input check_time
+    weekday: !input check_weekdays
+    id: scheduled_check
+
+  - trigger: homeassistant
+    event: start
+    id: ha_start
+
+  # Automasjonen blir skrudd PÅ: kjør med en gang. «this» er automasjonen selv.
+  - trigger: template
+    id: automation_enabled
+    value_template: "{{ this is defined and this is not none and is_state(this.entity_id, 'on') }}"
+
+actions:
+  - alias: Steg 1 – Les innstillinger fra blueprint
+    variables:
+      io_switch: !input output_switch
+      io_output_name: !input output_name
+      io_notify_prefix: !input notify_prefix
+      io_expected: !input expected_state
+      io_fault_latch: !input fault_latch
+      io_coil: !input coil_sensor
+      io_coil_expected: !input coil_expected
+      io_coil_min_pct: !input coil_min_pct
+      io_coil_delay_min: !input coil_delay_min
+      io_power: !input power_sensor
+      io_power_full: !input power_full
+      io_no_load_pct: !input no_load_pct
+      io_no_load_delay_min: !input no_load_delay_min
+      io_not_full_pct: !input not_full_pct
+      io_not_full_hours: !input not_full_hours
+      io_stuck_pct: !input stuck_pct
+      io_stuck_delay_min: !input stuck_delay_min
+      io_not_on_delay_min: !input not_on_delay_min
+      io_protection: !input protection_sensors
+      io_protection_delay_min: !input protection_delay_min
+      io_control_output: !input control_output
+      io_desired: !input desired_entity
+      io_switch_delay_s: !input switch_delay_s
+      io_switch_delay_random_s: !input switch_delay_random_s
+      io_main: !input main_meter_sensor
+      io_main_expected: !input main_meter_expected
+      io_main_min_pct: !input main_min_pct
+      io_main_min_delay_min: !input main_min_delay_min
+      io_main_counter: !input main_step_counter
+      io_step_fail_count: !input main_step_fail_count
+      io_step_ok_pct: !input main_step_ok_pct
+      io_step_fail_pct: !input main_step_fail_pct
+      pushover_destination: !input pushover_destination
+      pushover_priority: !input pushover_priority
+      pushover_priority_not_full: !input pushover_priority_not_full
+      pushover_ttl_hours: !input pushover_ttl_hours
+      io_varsel_ved_ok: !input varsel_ved_ok
+      io_send_scheduled_reminder: !input send_scheduled_reminder
+      io_varsel_ved_manuell_kjoring: !input varsel_ved_manuell_kjoring
+
+  - alias: Steg 2 – Hvorfor kjører automasjonen nå
+    variables:
+      is_manual_run: "{{ trigger is none or trigger.platform not in ['time_pattern', 'homeassistant', 'template', 'time', 'state'] }}"
+      trigger_id: "{{ trigger.id if trigger is not none and trigger.id is defined else 'manual_run' }}"
+      trigger_text: >-
+        {{ {
+          'fault_wrong_state': 'Overvåking: kontaktoren har ikke stått slik ønsket tilstand sier i hele forsinkelsen',
+          'fault_main_low': 'Overvåking: hovedmåleren under kontaktorens egen last i hele forsinkelsen',
+          'desired_on': 'Styring: ønsket tilstand ble PÅ',
+          'desired_off': 'Styring: ønsket tilstand ble AV',
+          'output_mismatch': 'Styring: utgangen sto feil i forhold til ønsket tilstand',
+          'switch_recovered': 'Utgangen kom tilbake fra utilgjengelig',
+          'fault_coil_low': 'Overvåking: lav spoleeffekt i hele forsinkelsen',
+          'fault_no_load': 'Overvåking: ingen last i hele forsinkelsen',
+          'fault_not_full': 'Overvåking: lasten har ikke nådd full effekt i hele perioden',
+          'fault_stuck_on': 'Overvåking: last mens kontaktoren er AV i hele forsinkelsen',
+          'fault_protection': 'Overvåking: reléet har meldt vern i hele forsinkelsen',
+          'ok_verified': 'Overvåking: kontaktoren bekreftet OK i 2 minutter',
+          'retry_check': 'Styring: sikkerhetssjekk hvert 15. minutt',
+          'scheduled_check': 'Planlagt sjekk',
+          'ha_start': 'Home Assistant startet',
+          'automation_enabled': 'Automasjonen ble skrudd på',
+          'manual_run': 'Kjørt manuelt'
+        }.get(trigger_id, trigger_id) }}
+
+  - alias: Steg 3 – Navn på kontaktoren og varseltittel
+    variables:
+      output_name: >-
+        {% if io_output_name is string and (io_output_name | trim) != '' %}
+          {{ io_output_name | trim }}
+        {% else %}
+          {{ state_attr(io_switch, 'friendly_name') or io_switch }}
+        {% endif %}
+      notify_prefix: "{{ (io_notify_prefix | string | trim) if (io_notify_prefix | string | trim) != '' else 'Kontaktor' }}"
+
+  - alias: Steg 4 – Hvilke sjekker er i bruk
+    variables:
+      protection_list: >-
+        {{ (([io_protection] if io_protection is string else (io_protection or [])) | reject('eq', '') | list) }}
+      has_desired: "{{ io_desired is string and (io_desired | trim) != '' }}"
+      has_state_check: "{{ io_expected == 'alltid_pa' or (io_expected == 'folger' and has_desired) }}"
+      control_active: "{{ io_control_output and has_state_check }}"
+      has_main: "{{ io_main is string and io_main != '' and (io_main_expected | float(0)) > 0 }}"
+      has_main_min: "{{ has_main and (io_main_min_pct | float(0)) > 0 }}"
+      has_main_counter: "{{ io_main_counter is string and (io_main_counter | trim) != '' }}"
+      has_main_step: "{{ has_main and has_main_counter and control_active }}"
+      has_coil: "{{ io_coil is string and io_coil != '' and (io_coil_expected | float(0)) > 0 }}"
+      has_power: "{{ io_power is string and io_power != '' and (io_power_full | float(0)) > 0 }}"
+      has_not_full: "{{ io_power is string and io_power != '' and (io_power_full | float(0)) > 0 and (io_not_full_pct | float(0)) > 0 }}"
+      has_protection: "{{ (([io_protection] if io_protection is string else (io_protection or [])) | reject('eq', '') | list | count) > 0 }}"
+
+  - alias: Steg 5 – Grenser regnet ut fra forventet verdi og prosent
+    variables:
+      coil_limit: "{{ ((io_coil_expected | float(0)) * (io_coil_min_pct | float(30)) / 100) | round(1) }}"
+      no_load_limit: "{{ ((io_power_full | float(0)) * (io_no_load_pct | float(10)) / 100) | round(0) | int }}"
+      not_full_limit: "{{ ((io_power_full | float(0)) * (io_not_full_pct | float(0)) / 100) | round(0) | int }}"
+      stuck_limit: "{{ ((io_power_full | float(0)) * (io_stuck_pct | float(10)) / 100) | round(0) | int }}"
+      ok_power_limit: "{{ not_full_limit if has_not_full else no_load_limit }}"
+      main_limit: "{{ ((io_main_expected | float(0)) * (io_main_min_pct | float(0)) / 100) | round(0) | int }}"
+      step_ok_limit: "{{ ((io_main_expected | float(0)) * (io_step_ok_pct | float(60)) / 100) | round(0) | int }}"
+      step_fail_limit: "{{ ((io_main_expected | float(0)) * (io_step_fail_pct | float(25)) / 100) | round(0) | int }}"
+
+  - alias: Steg 6 – Les kontaktoren slik den sto da kjøringen startet
+    variables:
+      switch_state_start: "{{ states(io_switch) }}"
+      desired_state_start: "{{ states(io_desired) if has_desired else 'ikke i bruk' }}"
+      should_be_on_start: "{{ (io_expected == 'alltid_pa' or (io_expected == 'folger' and has_desired and is_state(io_desired, 'on'))) }}"
+      should_be_off_start: "{{ (io_expected == 'folger' and has_desired and not is_state(io_desired, 'on')) }}"
+      switch_off_minutes: >-
+        {% set s = states[io_switch] %}
+        {{ ((as_timestamp(now()) - as_timestamp(s.last_changed)) / 60) | round(1) if (s is not none and s.state != 'on') else 0 }}
+
+  - alias: Steg 7 – Styring – skal utgangen kobles nå (kun når automasjonen styrer)
+    variables:
+      planned_action: >-
+        {% if not control_active %}
+          ingen (bare overvåking)
+        {% elif io_expected == 'alltid_pa' %}
+          {{ 'slå på' if (switch_state_start == 'off' and (switch_off_minutes | float(0)) >= (io_not_on_delay_min | float(5))) else 'ingen endring' }}
+        {% elif should_be_on_start and switch_state_start == 'off' %}
+          slå på
+        {% elif should_be_off_start and switch_state_start == 'on' %}
+          slå av
+        {% else %}
+          ingen endring
+        {% endif %}
+      control_attempted: "{{ (planned_action | trim) in ['slå på', 'slå av'] }}"
+      step_direction: "{{ 'av' if (planned_action | trim) == 'slå av' else 'på' }}"
+      step_measure: "{{ has_main_step and (planned_action | trim) in ['slå på', 'slå av'] }}"
+      decision_text: >-
+        Ønsket tilstand: {{ {'alltid_pa': 'alltid PÅ', 'folger': 'følger ' ~ io_desired ~ ' (' ~ desired_state_start ~ ')', 'ingen': 'ingen fast tilstand'}.get(io_expected, io_expected) }}.
+        Utgangen er {{ switch_state_start }} → {{ planned_action | trim }}.
+
+  - alias: Steg 8 – Styring – vent, mål, koble og vurder (kun hvis steg 7 sier at utgangen skal kobles)
+    if:
+      - condition: template
+        value_template: "{{ control_attempted }}"
+    then:
+      - alias: Steg 8-A – Ventetid før kobling
+        variables:
+          switch_delay_now_s: >-
+            {% set fixed = io_switch_delay_s | int(0) %}
+            {% set rnd_max = io_switch_delay_random_s | int(0) %}
+            {% set rnd = (range(0, rnd_max + 1) | random) if rnd_max > 0 else 0 %}
+            {% if step_direction == 'på' and trigger_id in ['desired_on', 'ha_start'] %}
+              {{ fixed + rnd }}
+            {% elif step_direction == 'av' and step_measure and trigger_id == 'desired_off' %}
+              {{ fixed }}
+            {% else %}
+              0
+            {% endif %}
+      - alias: Steg 8-B – Vent
+        if:
+          - condition: template
+            value_template: "{{ (switch_delay_now_s | int(0)) > 0 }}"
+        then:
+          - delay:
+              seconds: "{{ switch_delay_now_s | int(0) }}"
+      - alias: Steg 8-C – Skal utgangen fortsatt kobles etter ventetiden
+        variables:
+          switch_needed_after_wait: >-
+            {% if step_direction == 'på' %}
+                  {{ (io_expected == 'alltid_pa' or (io_expected == 'folger' and has_desired and is_state(io_desired, 'on'))) and is_state(io_switch, 'off') }}
+                {% else %}
+                  {{ (io_expected == 'folger' and has_desired and not is_state(io_desired, 'on')) and is_state(io_switch, 'on') }}
+                {% endif %}
+      - alias: Steg 8-D – Hovedmåler før kobling (kun med sprangkontroll)
+        if:
+          - condition: template
+            value_template: "{{ step_measure and switch_needed_after_wait }}"
+        then:
+          - alias: Steg 8-D1 – Hovedmåler 30 sekunder før kobling
+            variables:
+              step_before_1: "{{ states(io_main) | float(-1) }}"
+          - delay:
+              seconds: 10
+          - alias: Steg 8-D2 – Hovedmåler 20 sekunder før kobling
+            variables:
+              step_before_2: "{{ states(io_main) | float(-1) }}"
+          - delay:
+              seconds: 10
+          - alias: Steg 8-D3 – Hovedmåler 10 sekunder før kobling
+            variables:
+              step_before_3: "{{ states(io_main) | float(-1) }}"
+          - delay:
+              seconds: 10
+          - alias: Steg 8-D4 – Hovedmåler rett før kobling, og om utgangen fortsatt skal kobles
+            variables:
+              step_before_4: "{{ states(io_main) | float(-1) }}"
+              step_needed_now: >-
+                {% if step_direction == 'på' %}
+                  {{ (io_expected == 'alltid_pa' or (io_expected == 'folger' and has_desired and is_state(io_desired, 'on'))) and is_state(io_switch, 'off') }}
+                {% else %}
+                  {{ (io_expected == 'folger' and has_desired and not is_state(io_desired, 'on')) and is_state(io_switch, 'on') }}
+                {% endif %}
+          - alias: Steg 8-D5 – Koble utgangen
+            choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ step_needed_now and step_direction == 'på' }}"
+                sequence:
+                  - action: switch.turn_on
+                    target:
+                      entity_id: "{{ io_switch }}"
+                    continue_on_error: true
+              - conditions:
+                  - condition: template
+                    value_template: "{{ step_needed_now and step_direction == 'av' }}"
+                sequence:
+                  - action: switch.turn_off
+                    target:
+                      entity_id: "{{ io_switch }}"
+                    continue_on_error: true
+          - delay:
+              seconds: 10
+          - alias: Steg 8-D6 – Hovedmåler 10 sekunder etter kobling
+            variables:
+              step_after_1: "{{ states(io_main) | float(-1) }}"
+          - delay:
+              seconds: 10
+          - alias: Steg 8-D7 – Hovedmåler 20 sekunder etter kobling
+            variables:
+              step_after_2: "{{ states(io_main) | float(-1) }}"
+          - delay:
+              seconds: 10
+          - alias: Steg 8-D8 – Hovedmåler 30 sekunder etter kobling, og utgangens tilstand
+            variables:
+              step_after_3: "{{ states(io_main) | float(-1) }}"
+              step_switch_state_after: "{{ states(io_switch) }}"
+          - alias: Steg 8-D9 – Samle målingene
+            variables:
+              step_before_list: "{{ [step_before_1 | float(-1), step_before_2 | float(-1), step_before_3 | float(-1), step_before_4 | float(-1)] }}"
+              step_after_list: "{{ [step_after_1 | float(-1), step_after_2 | float(-1), step_after_3 | float(-1)] }}"
+              step_values_valid: "{{ ((step_before_list + step_after_list) | min) >= 0 }}"
+              step_switched: "{{ step_needed_now and ((step_direction == 'på') == (step_switch_state_after == 'on')) and step_switch_state_after in ['on', 'off'] }}"
+          - alias: Steg 8-D10 – Sikker og største mulige endring
+            variables:
+              step_before_min: "{{ step_before_list | min | round(0) | int }}"
+              step_before_max: "{{ step_before_list | max | round(0) | int }}"
+              step_after_min: "{{ step_after_list | min | round(0) | int }}"
+              step_after_max: "{{ step_after_list | max | round(0) | int }}"
+              step_min_w: "{{ ((step_after_min | int(0)) - (step_before_max | int(0))) if step_direction == 'på' else ((step_before_min | int(0)) - (step_after_max | int(0))) }}"
+              step_max_w: "{{ ((step_after_max | int(0)) - (step_before_min | int(0))) if step_direction == 'på' else ((step_before_max | int(0)) - (step_after_min | int(0))) }}"
+          - alias: Steg 8-D11 – Dom over målingen
+            variables:
+              step_verdict: >-
+                {% if not step_needed_now %}avbrutt
+                {% elif not step_values_valid or not step_switched %}ingen måling
+                {% elif (step_min_w | float(0)) >= (step_ok_limit | float(0)) %}bestått
+                {% elif (step_max_w | float(0)) < (step_fail_limit | float(0)) %}ikke bestått
+                {% else %}uklar{% endif %}
+          - alias: Steg 8-D12 – Teller for koblinger på rad uten sprang
+            variables:
+              step_count_before: "{{ states(io_main_counter) | int(0) }}"
+              step_count_max: "{{ state_attr(io_main_counter, 'max') | int(100) }}"
+              step_count_after: >-
+                {% if (step_verdict | trim) == 'bestått' %}
+                  0
+                {% elif (step_verdict | trim) == 'ikke bestått' %}
+                  {{ [(step_count_before | int(0)) + 1, step_count_max | int(100)] | min }}
+                {% else %}
+                  {{ step_count_before | int(0) }}
+                {% endif %}
+              step_fault_reached: "{{ (step_verdict | trim) == 'ikke bestått' and (step_count_after | int(0)) >= (io_step_fail_count | int(2)) }}"
+          - alias: Steg 8-D13 – Oppsummering av sprangkontrollen
+            variables:
+              step_table: >-
+                {{ {
+                  'kobling': 'slått ' ~ step_direction,
+                  'for': step_before_list,
+                  'etter': step_after_list,
+                  'sikker_endring': step_min_w,
+                  'storste_mulige_endring': step_max_w,
+                  'kontaktorens_last': io_main_expected,
+                  'bestatt_fra': step_ok_limit,
+                  'ikke_bestatt_under': step_fail_limit,
+                  'dom': step_verdict | trim,
+                  'teller_for': step_count_before,
+                  'teller_etter': step_count_after,
+                  'feil_meldes': step_fault_reached
+                } }}
+          - alias: Steg 8-D14 – Lagre telleren hvis den er endret
+            if:
+              - condition: template
+                value_template: "{{ (step_count_after | int(0)) != (step_count_before | int(0)) }}"
+            then:
+              - action: input_number.set_value
+                target:
+                  entity_id: "{{ io_main_counter }}"
+                data:
+                  value: "{{ step_count_after | int(0) }}"
+                continue_on_error: true
+          - alias: Steg 8-D15 – Feil når nok koblinger på rad mangler sprang
+            if:
+              - condition: template
+                value_template: "{{ step_fault_reached }}"
+            then:
+              - alias: Steg 8-D15-A – Feiltekst og om varsel skal sendes
+                variables:
+                  step_latch_configured: "{{ io_fault_latch is string and (io_fault_latch | trim) != '' }}"
+                  step_latch_was_on: "{{ (io_fault_latch is string and (io_fault_latch | trim) != '') and is_state(io_fault_latch, 'on') }}"
+                  step_should_notify: "{{ (pushover_destination | string | trim) != '' and (not step_latch_configured or not step_latch_was_on) }}"
+                  step_fault_message: >-
+                    Kontaktoren ble slått {{ step_direction | upper }}, men hovedmåleren endret seg ikke som forventet:
+                    fra {{ step_before_min }}–{{ step_before_max }} til {{ step_after_min }}–{{ step_after_max }}
+                    (kontaktorens last er ca. {{ io_main_expected }}). {{ step_count_after }} koblinger på rad uten sprang.
+                    Sjekk sikring, kontaktor og last.
+              - alias: Steg 8-D15-B – Slå på feil-hjelper (valgfri)
+                if:
+                  - condition: template
+                    value_template: "{{ step_latch_configured and not step_latch_was_on }}"
+                then:
+                  - action: input_boolean.turn_on
+                    target:
+                      entity_id: "{{ io_fault_latch }}"
+              - alias: Steg 8-D15-C – Send feilvarsel
+                if:
+                  - condition: template
+                    value_template: "{{ step_should_notify }}"
+                then:
+                  - action: script.varsel_pushover_send_melding_webhome
+                    data:
+                      title: "🔔 {{ notify_prefix }} feil - {{ output_name | trim }}"
+                      message: "{{ step_fault_message | trim }}"
+                      destination: "{{ pushover_destination }}"
+                      priority: "{{ pushover_priority | int(0) }}"
+                      ttl_hours: "{{ pushover_ttl_hours }}"
+      - alias: Steg 8-E – Koble utgangen uten sprangkontroll
+        if:
+          - condition: template
+            value_template: "{{ not step_measure and switch_needed_after_wait }}"
+        then:
+          - alias: Steg 8-E1 – Slå PÅ eller AV
+            choose:
+              - conditions:
+                  - condition: template
+                    value_template: "{{ step_direction == 'på' }}"
+                sequence:
+                  - action: switch.turn_on
+                    target:
+                      entity_id: "{{ io_switch }}"
+                    continue_on_error: true
+              - conditions:
+                  - condition: template
+                    value_template: "{{ step_direction == 'av' }}"
+                sequence:
+                  - action: switch.turn_off
+                    target:
+                      entity_id: "{{ io_switch }}"
+                    continue_on_error: true
+          - alias: Steg 8-E2 – Vent litt så målingene oppdateres
+            delay:
+              seconds: 10
+
+  - alias: Steg 9 – Les kontaktor og måleverdier (etter eventuell innkobling)
+    variables:
+      switch_state_now: "{{ states(io_switch) }}"
+      switch_state_text: "{{ {'on': 'PÅ', 'off': 'AV', 'unavailable': 'utilgjengelig', 'unknown': 'ukjent'}.get(states(io_switch), states(io_switch)) }}"
+      switch_state_start_text: "{{ {'on': 'PÅ', 'off': 'AV', 'unavailable': 'utilgjengelig', 'unknown': 'ukjent'}.get(switch_state_start, switch_state_start) }}"
+      coil_value: "{{ (states(io_coil) | float(-1) | round(1)) if has_coil else -1 }}"
+      power_value: "{{ (states(io_power) | float(-1) | round(0) | int) if has_power else -1 }}"
+      main_value: "{{ (states(io_main) | float(-1) | round(0) | int) if has_main else -1 }}"
+      main_fail_count: "{{ (states(io_main_counter) | int(0)) if has_main_counter else 0 }}"
+      should_be_on: "{{ (io_expected == 'alltid_pa' or (io_expected == 'folger' and has_desired and is_state(io_desired, 'on'))) }}"
+      should_be_off: "{{ (io_expected == 'folger' and has_desired and not is_state(io_desired, 'on')) }}"
+      protection_on: >-
+        {{ protection_list | select('is_state', 'on') | map('state_attr', 'friendly_name') | list }}
+
+  - alias: Steg 10 – Hvilke feil står akkurat nå
+    variables:
+      fault_now_not_on: "{{ has_state_check and should_be_on and switch_state_now != 'on' }}"
+      fault_now_not_off: "{{ has_state_check and should_be_off and switch_state_now == 'on' }}"
+      fault_now_main_low: "{{ has_main_min and switch_state_now == 'on' and (main_value | float(-1)) >= 0 and (main_value | float(0)) < (main_limit | float(0)) }}"
+      fault_now_step: "{{ has_main_step and (main_fail_count | int(0)) >= (io_step_fail_count | int(2)) }}"
+      fault_now_coil_low: "{{ has_coil and switch_state_now == 'on' and (coil_value | float(-1)) >= 0 and (coil_value | float(0)) < (coil_limit | float(0)) }}"
+      fault_now_no_load: "{{ has_power and switch_state_now == 'on' and (power_value | float(-1)) >= 0 and (power_value | float(0)) < (no_load_limit | float(0)) }}"
+      fault_now_not_full: "{{ has_not_full and switch_state_now == 'on' and (power_value | float(-1)) >= 0 and (power_value | float(0)) < (not_full_limit | float(0)) }}"
+      fault_now_stuck: "{{ has_power and switch_state_now == 'off' and (power_value | float(0)) > (stuck_limit | float(0)) }}"
+      fault_now_protection: "{{ has_protection and (protection_on | count) > 0 }}"
+
+  - alias: Steg 11 – Overvåkingstabell – målt verdi mot grense for hver sjekk
+    variables:
+      monitor_table: >-
+        {{ [
+          {'sjekk': 'Feil tilstand', 'i_bruk': has_state_check, 'malt': 'kontaktor ' ~ switch_state_text, 'grense': 'PÅ' if should_be_on else ('AV' if should_be_off else '–'), 'feil_na': fault_now_not_on or fault_now_not_off},
+          {'sjekk': 'Spole', 'i_bruk': has_coil, 'malt': coil_value, 'grense': 'minst ' ~ coil_limit, 'feil_na': fault_now_coil_low},
+          {'sjekk': 'Ingen last', 'i_bruk': has_power, 'malt': power_value, 'grense': 'minst ' ~ no_load_limit ~ ' (i ' ~ io_no_load_delay_min ~ ' min)', 'feil_na': fault_now_no_load},
+          {'sjekk': 'Ikke full last', 'i_bruk': has_not_full, 'malt': power_value, 'grense': 'minst ' ~ not_full_limit ~ ' en gang per ' ~ io_not_full_hours ~ ' t', 'feil_na': fault_now_not_full},
+          {'sjekk': 'Henger inne', 'i_bruk': has_power, 'malt': power_value, 'grense': 'maks ' ~ stuck_limit ~ ' når av', 'feil_na': fault_now_stuck},
+          {'sjekk': 'Vern', 'i_bruk': has_protection, 'malt': protection_on, 'grense': 'ingen på', 'feil_na': fault_now_protection},
+          {'sjekk': 'Hovedmåler – minstenivå', 'i_bruk': has_main_min, 'malt': main_value, 'grense': 'minst ' ~ main_limit ~ ' når på', 'feil_na': fault_now_main_low},
+          {'sjekk': 'Hovedmåler – sprangkontroll', 'i_bruk': has_main_step, 'malt': main_fail_count ~ ' på rad uten sprang', 'grense': 'under ' ~ io_step_fail_count, 'feil_na': fault_now_step}
+        ] }}
+
+  - alias: Steg 12 – Er kontaktoren bekreftet OK akkurat nå
+    variables:
+      main_blocks_ok: "{{ fault_now_main_low or fault_now_step }}"
+      ok_now: >-
+        {% if main_blocks_ok or fault_now_not_on or fault_now_not_off %}
+          {{ false }}
+        {% elif switch_state_now == 'on' %}
+          {{ (not has_coil or (coil_value | float(-1)) >= (coil_limit | float(0)))
+             and (not has_power or (power_value | float(-1)) >= (ok_power_limit | float(0)))
+             and not fault_now_protection }}
+        {% elif switch_state_now == 'off' %}
+          {{ (not has_power or ((power_value | float(-1)) >= 0 and (power_value | float(0)) <= (stuck_limit | float(0))))
+             and not fault_now_protection }}
+        {% else %}
+          {{ false }}
+        {% endif %}
+
+  - alias: Steg 13 – Feil-hjelper og om varsel kan sendes
+    variables:
+      latch_configured: "{{ io_fault_latch is string and (io_fault_latch | trim) != '' }}"
+      latch_was_on: "{{ (io_fault_latch is string and (io_fault_latch | trim) != '') and is_state(io_fault_latch, 'on') }}"
+      can_notify: "{{ (pushover_destination | string | trim) != '' }}"
+
+  - alias: Steg 14 – Feiltekster for feilene som står nå (brukes av planlagt sjekk og manuell kjøring)
+    variables:
+      fault_now_lines: >-
+        {% set ns = namespace(l=[]) %}
+        {% if fault_now_not_on %}{% set ns.l = ns.l + ['Kontaktoren skal være PÅ, men er ' ~ switch_state_text ~ '.'] %}{% endif %}
+        {% if fault_now_not_off %}{% set ns.l = ns.l + ['Kontaktoren skal være AV, men er PÅ.'] %}{% endif %}
+        {% if fault_now_main_low %}{% set ns.l = ns.l + ['Hovedmåleren viser ' ~ main_value ~ ', under kontaktorens egen last (grense ' ~ main_limit ~ ').'] %}{% endif %}
+        {% if fault_now_step %}{% set ns.l = ns.l + [main_fail_count ~ ' koblinger på rad uten sprang på hovedmåleren.'] %}{% endif %}
+        {% if fault_now_coil_low %}{% set ns.l = ns.l + ['Lav spoleeffekt: ' ~ coil_value ~ ' (grense ' ~ coil_limit ~ ').'] %}{% endif %}
+        {% if fault_now_no_load %}{% set ns.l = ns.l + ['Ingen last nå: ' ~ power_value ~ ' (grense ' ~ no_load_limit ~ ').'] %}{% endif %}
+        {% if fault_now_stuck %}{% set ns.l = ns.l + ['Kontaktoren er AV, men det måles last: ' ~ power_value ~ '.'] %}{% endif %}
+        {% if fault_now_protection %}{% set ns.l = ns.l + ['Vern: ' ~ (protection_on | join(', ')) ~ '.'] %}{% endif %}
+        {% if latch_was_on and ns.l | length == 0 %}{% set ns.l = ns.l + ['Feil er registrert tidligere, og kontaktoren er ikke bekreftet OK siden (f.eks. ikke nådd full last).'] %}{% endif %}
+        {{ ns.l }}
+
+  # Oppstartsjekk: en template-trigger slår ikke ut hvis feilen allerede står når
+  # Home Assistant starter eller automasjonen skrus på. Da sjekkes de korte
+  # sjekkene her i stedet: står en feil fortsatt etter forsinkelsen, er det feil.
+  - alias: Steg 15 – Oppstartsjekk – trengs den
+    variables:
+      startup_check_needed: >-
+        {{ trigger_id in ['automation_enabled', 'ha_start'] and not latch_was_on
+           and (fault_now_not_on or fault_now_coil_low or fault_now_stuck or fault_now_protection) }}
+      startup_wait_min: >-
+        {% set ns = namespace(m=[1]) %}
+        {% if fault_now_not_on %}{% set ns.m = ns.m + [io_not_on_delay_min | int(5)] %}{% endif %}
+        {% if fault_now_coil_low %}{% set ns.m = ns.m + [io_coil_delay_min | int(2)] %}{% endif %}
+        {% if fault_now_stuck %}{% set ns.m = ns.m + [io_stuck_delay_min | int(2)] %}{% endif %}
+        {% if fault_now_protection %}{% set ns.m = ns.m + [io_protection_delay_min | int(1)] %}{% endif %}
+        {{ ns.m | max }}
+
+  - alias: Steg 16 – Oppstartsjekk – vent til feilene er borte (går rett videre når den ikke trengs)
+    wait_template: >-
+      {% if not startup_check_needed %}
+        true
+      {% else %}
+        {% set sw = states(io_switch) %}
+        {% set f_not_on = has_state_check and (io_expected == 'alltid_pa' or (io_expected == 'folger' and has_desired and is_state(io_desired, 'on'))) and sw != 'on' %}
+        {% set f_coil = has_coil and sw == 'on' and (states(io_coil) | float(-1)) >= 0 and (states(io_coil) | float(0)) < (coil_limit | float(0)) %}
+        {% set f_stuck = has_power and sw == 'off' and (states(io_power) | float(0)) > (stuck_limit | float(0)) %}
+        {% set f_prot = has_protection and (protection_list | select('is_state', 'on') | list | count) > 0 %}
+        {{ not (f_not_on or f_coil or f_stuck or f_prot) }}
+      {% endif %}
+    timeout:
+      minutes: "{{ startup_wait_min | int(1) }}"
+    continue_on_timeout: true
+
+  - alias: Steg 17 – Oppstartsjekk – resultat
+    variables:
+      startup_fault: "{{ startup_check_needed and wait is defined and wait is not none and not wait.completed }}"
+      startup_fault_lines: >-
+        {% set ns = namespace(l=[]) %}
+        {% if startup_fault %}
+          {% set sw = states(io_switch) %}
+          {% set sw_text = {'on': 'PÅ', 'off': 'AV', 'unavailable': 'utilgjengelig', 'unknown': 'ukjent'}.get(sw, sw) %}
+          {% set c = states(io_coil) | float(-1) | round(1) if has_coil else -1 %}
+          {% set p = states(io_power) | float(-1) | round(0) | int if has_power else -1 %}
+          {% set prot_now = protection_list | select('is_state', 'on') | map('state_attr', 'friendly_name') | list %}
+          {% if has_state_check and (io_expected == 'alltid_pa' or (io_expected == 'folger' and has_desired and is_state(io_desired, 'on'))) and sw != 'on' %}{% set ns.l = ns.l + ['Kontaktoren skal være PÅ, men er ' ~ sw_text ~ '.'] %}{% endif %}
+          {% if has_coil and sw == 'on' and c >= 0 and c < (coil_limit | float(0)) %}{% set ns.l = ns.l + ['Lav spoleeffekt: ' ~ c ~ ' (grense ' ~ coil_limit ~ ').'] %}{% endif %}
+          {% if has_power and sw == 'off' and p > (stuck_limit | float(0)) %}{% set ns.l = ns.l + ['Kontaktoren er AV, men det måles last: ' ~ p ~ '.'] %}{% endif %}
+          {% if has_protection and prot_now | count > 0 %}{% set ns.l = ns.l + ['Vern: ' ~ (prot_now | join(', ')) ~ '.'] %}{% endif %}
+        {% endif %}
+        {{ ns.l }}
+
+  - alias: Steg 17-B – Står feilen fortsatt (kjøringer kan ha stått i kø bak en kobling)
+    variables:
+      fault_still_stands: >-
+        {% if trigger_id == 'fault_wrong_state' and io_expected == 'folger' %}
+          {{ fault_now_not_on or fault_now_not_off }}
+        {% elif trigger_id == 'fault_main_low' %}
+          {{ fault_now_main_low }}
+        {% else %}
+          {{ true }}
+        {% endif %}
+
+  - alias: Steg 18 – Feil oppdaget av overvåkingen (eller av oppstartsjekken)
+    if:
+      - condition: template
+        value_template: "{{ startup_fault or (fault_still_stands and trigger_id in ['fault_wrong_state', 'fault_coil_low', 'fault_no_load', 'fault_not_full', 'fault_stuck_on', 'fault_protection', 'fault_main_low']) }}"
+    then:
+      - alias: Steg 18-A – Bygg feiltekst
+        variables:
+          fault_message: >-
+            {% if startup_fault %}
+              Feil som fortsatt sto etter {{ startup_wait_min }} min da overvåkingen startet ({{ trigger_text | lower }}): {{ startup_fault_lines | join(' ') }}
+            {% elif trigger_id == 'fault_wrong_state' and fault_now_not_off %}
+              Kontaktoren skal være AV, men har vært PÅ i minst {{ io_not_on_delay_min }} min. Sjekk om den er slått på for hånd.
+            {% elif trigger_id == 'fault_wrong_state' %}
+              Kontaktoren skal være PÅ, men har vært {{ switch_state_start_text }} i minst {{ io_not_on_delay_min }} min. Sjekk at reléet svarer og ikke er slått av for hånd.{{ (' Den ble forsøkt slått PÅ automatisk, og er nå ' ~ switch_state_text ~ '.') if control_attempted else '' }}
+            {% elif trigger_id == 'fault_main_low' %}
+              Kontaktoren er PÅ, men hovedmåleren viser bare {{ main_value }}. Kontaktoren alene skal trekke ca. {{ io_main_expected }} (grense {{ main_limit }}). Sjekk sikring, kontaktor og last.
+            {% elif trigger_id == 'fault_coil_low' %}
+              Kontaktoren er PÅ, men spoleeffekten er {{ coil_value }} (forventet ca. {{ io_coil_expected }}, grense {{ coil_limit }}). Kontaktoren trekker trolig ikke inn. Sjekk reléutgang, styresikring og spole.
+            {% elif trigger_id == 'fault_no_load' %}
+              Kontaktoren er PÅ, men lasten har vært under {{ no_load_limit }} i {{ io_no_load_delay_min }} min (nå {{ power_value }}, full last ca. {{ io_power_full }}). Sjekk sikring, kontaktor og last (f.eks. element eller termostat).
+            {% elif trigger_id == 'fault_not_full' %}
+              Lasten har ikke nådd full effekt (grense {{ not_full_limit }}, full last ca. {{ io_power_full }}) på {{ io_not_full_hours }} timer. Nå: {{ power_value }}. Mulig feil på en del av lasten, f.eks. ett element.
+            {% elif trigger_id == 'fault_stuck_on' %}
+              Kontaktoren er AV, men det måles fortsatt last: {{ power_value }} (grense {{ stuck_limit }}). Kontaktoren kan henge inne.
+            {% else %}
+              Reléet melder vern: {{ protection_on | join(', ') }}. Sjekk last og kabling.
+            {% endif %}
+          fault_priority: "{{ (pushover_priority_not_full | int(0)) if trigger_id == 'fault_not_full' else (pushover_priority | int(0)) }}"
+      - alias: Steg 18-B – Slå på feil-hjelper (valgfri)
+        if:
+          - condition: template
+            value_template: "{{ latch_configured and not is_state(io_fault_latch, 'on') }}"
+        then:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: "{{ io_fault_latch }}"
+      - alias: Steg 18-C – Send feilvarsel
+        if:
+          - condition: template
+            value_template: "{{ can_notify }}"
+        then:
+          - action: script.varsel_pushover_send_melding_webhome
+            data:
+              title: "🔔 {{ notify_prefix }} feil - {{ output_name | trim }}"
+              message: "{{ fault_message | trim }}"
+              destination: "{{ pushover_destination }}"
+              priority: "{{ fault_priority | int(0) }}"
+              ttl_hours: "{{ pushover_ttl_hours }}"
+
+  - alias: Steg 19 – Planlagt sjekk på faste ukedager (påminnelse hvis feil står)
+    if:
+      - condition: template
+        value_template: "{{ trigger_id == 'scheduled_check' and io_send_scheduled_reminder and (fault_now_lines | length) > 0 and can_notify }}"
+    then:
+      - action: script.varsel_pushover_send_melding_webhome
+        data:
+          title: "🔔 {{ notify_prefix }} feil (påminnelse) - {{ output_name | trim }}"
+          message: "{{ fault_now_lines | join('\n') }}"
+          destination: "{{ pushover_destination }}"
+          priority: "{{ pushover_priority | int(0) }}"
+          ttl_hours: "{{ pushover_ttl_hours }}"
+
+  - alias: Steg 20 – Bekreftet OK igjen (kun med feil-hjelper)
+    if:
+      - condition: template
+        value_template: >-
+          {{ latch_configured and latch_was_on and not main_blocks_ok
+             and ((trigger_id == 'ok_verified' and ok_now)
+                  or (trigger_id in ['automation_enabled', 'ha_start', 'scheduled_check', 'manual_run'] and ok_now)) }}
+    then:
+      - alias: Steg 20-A – Slå av feil-hjelper
+        action: input_boolean.turn_off
+        target:
+          entity_id: "{{ io_fault_latch }}"
+      - alias: Steg 20-B – Send varsel om at feilen er borte (valgfri)
+        if:
+          - condition: template
+            value_template: "{{ io_varsel_ved_ok and can_notify }}"
+        then:
+          - action: script.varsel_pushover_send_melding_webhome
+            data:
+              title: "✅ {{ notify_prefix }} OK igjen - {{ output_name | trim }}"
+              message: "Kontaktoren er {{ switch_state_text }} og målingene er normale igjen. Last: {{ power_value if has_power else 'ikke målt' }}, spole: {{ coil_value if has_coil else 'ikke målt' }}."
+              destination: "{{ pushover_destination }}"
+              priority: 0
+              ttl_hours: "{{ pushover_ttl_hours }}"
+
+  - alias: Steg 21 – Varsling ved manuell kjøring (valgfri)
+    if:
+      - condition: template
+        value_template: "{{ is_manual_run and io_varsel_ved_manuell_kjoring and can_notify }}"
+    then:
+      - action: script.varsel_pushover_send_melding_webhome
+        data:
+          title: "🔌 {{ notify_prefix }} - Kontaktor (manuell kjøring)"
+          message: |-
+            {{ output_name | trim }}
+            Kontaktor: {{ switch_state_text }} · Ønsket: {{ 'PÅ' if should_be_on else ('AV' if should_be_off else 'ingen fast tilstand') }} · Styring: {{ 'på' if control_active else 'av' }}
+            Last: {{ power_value if has_power else 'ikke målt' }} (ingen last under {{ no_load_limit }}, full fra {{ not_full_limit }}) · Spole: {{ coil_value if has_coil else 'ikke målt' }} (grense {{ coil_limit }})
+            Hovedmåler: {{ (main_value ~ ' (minst ' ~ main_limit ~ ' når på), ' ~ main_fail_count ~ ' koblinger på rad uten sprang') if has_main else 'ikke i bruk' }}
+            Feil-hjelper: {{ ('PÅ' if latch_was_on else 'AV') if latch_configured else 'ikke i bruk' }}
+            {{ ('Feil nå: ' ~ (fault_now_lines | join(' '))) if (fault_now_lines | length) > 0 else 'Ingen feil nå.' }}
+          destination: "{{ pushover_destination }}"
+          priority: "{{ pushover_priority | int(0) }}"
+          ttl_hours: "{{ pushover_ttl_hours }}"

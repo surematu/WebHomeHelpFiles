@@ -1,0 +1,291 @@
+# Kontaktor – Styring og overvåking (én kontaktor)
+
+> **Under utprøving.** Blueprinten prøves ut på én snøsmelt-utgang (BrynBede) og én varmtvannsbereder (VToppen) fra 15.12.2026. Den skal på sikt erstatte «Kontaktor - Overvåking» og «Snøsmelt - Styr utgang». De to gamle virker som før til anleggene er flyttet over.
+
+## 1. Formål
+
+Felles blueprint for én kontaktor, enten den bare skal overvåkes (varmtvannsbereder, utelys) eller også styres (snøsmelting). Du velger ønsket tilstand: alltid PÅ, følger en entitet, eller ingen fast tilstand. Automasjonen varsler via Pushover når kontaktoren ikke står som ønsket, når spolen ikke trekker, når lasten mangler eller ikke når full effekt, når kontaktoren henger inne, eller når reléet melder vern. Har kontaktoren ikke egen effektmåler, kan den overvåkes mot tavlas hovedmåler. Det lages én automasjon per kontaktor.
+
+## 2. Eksempler på bruk
+
+### 2.1 Varmtvannsbereder
+
+Ønsket tilstand «Alltid PÅ», styring av. Kontaktoren skal ligge inne hele tiden. Slår noen den av, eller trekker ikke spolen, får du varsel etter noen minutter. Har elementet ikke nådd full effekt på 72 timer, får du et roligere varsel om at ett element kan være defekt.
+
+### 2.2 Snøsmelting med egen måler per kurs
+
+Ønsket tilstand «Følger en entitet» med «Snøsmelt behov», styring på. Kontaktoren legger inn når behovet slår inn, og ut når det er over. Trekker ikke kabelen strøm i 2 minutter, får du varsel.
+
+### 2.3 Snøsmelting uten egen måler
+
+Som 2.2, men med tavlas hovedmåler. Automasjonen venter 150 sekunder, leser hovedmåleren, kobler, og leser igjen. Øker ikke måleren to ganger på rad, får du varsel.
+
+### 2.4 Utelys på tidsstyring
+
+Ønsket tilstand «Ingen fast tilstand», styring av. Noe annet slår lyset av og på. Automasjonen sjekker bare at lyset trekker strøm når det er på, og ikke når det er av.
+
+## 3. FAQ – Ofte stilte spørsmål
+
+**Styrer den kontaktoren?**
+Bare hvis «Styr utgangen etter ønsket tilstand» er slått på. Standard er at den bare overvåker.
+
+**Kobler den kontaktoren ut og inn for å teste den?**
+Nei. Den måler bare ved koblinger som skjer uansett.
+
+**Hva med pulsing?**
+Automasjonen pulser ikke selv. Skal lasten pulses, gjør en annen automasjon det ved å skru «ønsket tilstand»-entiteten av og på. Sjekkene gjelder bare når kontaktoren har stått stille lenge nok, så korte pulser gir ikke feil. Er pulsene kortere enn forsinkelsene, blir heller ingen feil oppdaget i pulsene. Da er det spolen og sprangkontrollen som fanger feil.
+
+**Hvorfor får jeg ikke varsel med en gang?**
+Hver sjekk må vare sammenhengende i sin forsinkelse. Målet er at det bare varsles når det er opplagt at noe er feil.
+
+**Hva er forskjellen på egen måler og hovedmåler?**
+En egen måler måler bare denne kontaktoren, og lasten kan leses direkte. En hovedmåler måler hele tavla. Da kan automasjonen bare se om måleren ligger over kontaktorens egen last, og om den gjør et sprang når kontaktoren kobles.
+
+**Hva betyr «uklar» sprangmåling?**
+Måleren endret seg, men for lite eller for urolig til å si sikkert om det var kontaktoren. Det gir verken feil eller godkjenning.
+
+**Kan jeg slå kontaktoren av eller på for hånd?**
+Med styring på rettes den tilbake. Skru av automasjonen for kontaktoren først.
+
+## 4. Hva slags info trengs
+
+- Bryteren som styrer kontaktoren.
+- Ønsket tilstand, og entiteten den skal følge hvis det er valgt.
+- Valgfritt: sensor for spoleeffekt og normal verdi.
+- Valgfritt: sensor for egen last og full effekt.
+- Valgfritt, uten egen måler: tavlas hovedmåler, kontaktorens last, og en tall-hjelper som teller koblinger uten sprang.
+- Valgfritt: en bryter-hjelper som husker feil.
+- Scriptet `script.varsel_pushover_send_melding_webhome`.
+
+## 5. Innstillinger
+
+Forslag til verdier per bruk. Tom rute = bruk standard.
+
+| Innstilling | Standard | Varmtvannsbereder | Snøsmelt, egen måler | Snøsmelt, hovedmåler | Utelys |
+|---|---:|---|---|---|---|
+| Ønsket tilstand | Alltid PÅ | Alltid PÅ | Følger en entitet | Følger en entitet | Ingen fast tilstand |
+| Ønsket tilstand – entitet | tom | – | Snøsmelt behov | Snøsmelt behov | – |
+| Styr utgangen etter ønsket tilstand | av | av | på | på | av |
+| Ventetid før innkobling | 0 s | – | 0 | 150 | – |
+| Tilfeldig tillegg – maks | 0 s | – | 30 | 0 | – |
+| Spole – laveste godkjente andel | 30 % | | | | |
+| Spole – forsinkelse før feil | 2 min | | | | |
+| Ingen last – grense | 10 % | 10 | 70 | – | 50 |
+| Ingen last – forsinkelse før feil | 60 min | 60 eller mer | 2 | – | 60 |
+| Ikke full last – grense | 80 % | 80 | 0 (av) | – | 0 (av) |
+| Ikke full last – periode | 72 t | 72 | – | – | – |
+| Henger inne – grense | 10 % | | | – | |
+| Henger inne – forsinkelse før feil | 2 min | | | – | |
+| Feil tilstand – forsinkelse før feil | 5 min | 5 | 5 | 6 | – |
+| Hovedmåler – målt effekt | tom | – | – | tavlas måler | – |
+| Hovedmåler – kontaktorens egen last | 0 | – | – | målt sprang | – |
+| Minstenivå – laveste godkjente andel | 80 % | 0 (av) | – | 80 | – |
+| Minstenivå – forsinkelse før feil | 2 min | | | | |
+| Sprangkontroll – teller-hjelper | tom | – | – | én per kontaktor | – |
+| Sprangkontroll – antall på rad før feil | 2 | | | | |
+| Sprangkontroll – godkjent sprang | 60 % | | | | |
+| Sprangkontroll – grense for ikke bestått | 25 % | | | | |
+
+Andre innstillinger: «Utgang (kontaktor)», «Navn i varsel», «Anlegg i varseltittel» (f.eks. Tappevann eller Snøsmelt), «Feil-hjelper», «Vern fra reléet» og «Vern – forsinkelse før feil» (1 min).
+
+**Varsling (Valgfri)**
+
+| Innstilling | Standard | Forklaring |
+|---|---:|---|
+| Pushover destination (valgfri) | pushover | Trengs normalt ikke å justeres. Ved flere ulike grupper kan denne justeres slik at den blir sendt ulikt. |
+| Pushover priority | 1 | −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd), 1 (Høy prioritet, rødt varsel, omgår stilleperiode), 2 (nødvarsel som gjentas til det bekreftes). |
+| Levetid varsel (timer) | 168 | Hvor lenge skal varslet være synlig før det forsvinner? |
+| Pushover priority – «Ikke full last» | 0 | Egen, roligere prioritet for «ikke full last» |
+| Påminnelse på faste ukedager | true | Påminnelse så lenge en feil står |
+| Tid og ukedag(er) for planlagt sjekk | Onsdag 09:00 | Når påminnelsen sendes |
+| Send varsel når feilen er borte | true | Krever «Feil-hjelper» |
+| Send varsel ved manuell kjøring | true | Sett til true for å sende varsel når automasjonen kjøres manuelt. Sett til false for å ikke sende varsel ved manuell kjøring. |
+
+> Levetid sendes til scriptet i timer. Scriptet regner om til sekunder, som er det Pushover bruker.
+
+## 6. Funksjonsbeskrivelse
+
+**Ønsket tilstand**
+
+| Valg | Kontaktoren skal være |
+|---|---|
+| Alltid PÅ | PÅ hele tiden |
+| Følger en entitet | PÅ når entiteten er PÅ, ellers AV |
+| Ingen fast tilstand | Ingen mening om av eller på |
+
+**Styring (kun når den er slått på)**
+
+- Alltid PÅ: kontaktoren slås PÅ igjen når den har stått AV i «Feil tilstand – forsinkelse». Nytt forsøk hvert 15. minutt.
+- Følger en entitet: kontaktoren kobles inn når entiteten blir PÅ, etter ventetiden, og ut når den blir AV. Står den feil av andre grunner, rettes den.
+
+**Overvåking**
+
+| Sjekk | Vilkår (må vare i sin forsinkelse) |
+|---|---|
+| Feil tilstand | Kontaktoren står ikke slik ønsket tilstand sier |
+| Spole | PÅ, og spoleeffekten er under grensen |
+| Ingen last | PÅ, og egen last er under grensen |
+| Ikke full last | PÅ, og egen last har ikke nådd full effekt i hele perioden |
+| Henger inne | AV, og egen last er over grensen |
+| Vern | Reléet melder vern |
+| Hovedmåler – minstenivå | PÅ, og hovedmåleren viser under kontaktorens egen last |
+| Hovedmåler – sprangkontroll | Flere koblinger på rad uten sprang på hovedmåleren |
+
+**Sprangkontroll**
+
+Kjører bare når automasjonen selv kobler, og hovedmåler, last og teller-hjelper er valgt.
+
+1. Venter «ventetid før innkobling».
+2. Leser hovedmåleren fire ganger over 30 sekunder.
+3. Kobler kontaktoren.
+4. Leser måleren tre ganger til, 10, 20 og 30 sekunder etter.
+5. Bestått når selv den forsiktigste tolkningen viser minst «godkjent sprang». Ikke bestått når selv den rauseste tolkningen viser mindre enn «grense for ikke bestått». Ellers uklar.
+
+Feil meldes når telleren når «antall på rad før feil».
+
+## 7. Resultat
+
+| Entitet | Hva skrives |
+|---|---|
+| Utgang | `on` eller `off`, bare når styring er på |
+| Feil-hjelper (valgfri) | PÅ ved feil, AV når kontaktoren er bekreftet OK |
+| Teller-hjelper (valgfri) | Antall koblinger på rad uten sprang |
+
+## 8. Varsling
+
+- **Feil:** `🔔 <anlegg> feil - <navn>` med målt verdi og hva som bør sjekkes.
+- **Påminnelse:** `🔔 <anlegg> feil (påminnelse) - <navn>` på faste ukedager så lenge feilen står.
+- **OK igjen:** `✅ <anlegg> OK igjen - <navn>` (krever «Feil-hjelper»).
+- **Manuell kjøring:** `🔌 <anlegg> - Kontaktor (manuell kjøring)` med status og måleverdier.
+
+## 9. Annet
+
+- Ikke la to automasjoner styre samme utgang.
+- Måleverdi og forventet verdi må ha samme enhet (normalt W).
+- Kontaktorens last mot hovedmåler settes heller for lavt enn for høyt.
+- Sprangkontrollen kan godkjenne feilaktig hvis annet forbruk av samme størrelse slår inn samtidig. Det forsinker bare varselet.
+- Med hovedmåler: velg måleren for den tavla kontaktoren står i.
+- Feilsensorer i dashbordet som melder «behov, men ikke på» må vente lenger enn ventetiden før innkobling.
+
+## 10. Avansert
+
+### 10.1 Forutsettninger
+
+- Home Assistant 2025.11.0 eller nyere.
+- En switch-entitet for utgangen.
+- `script.varsel_pushover_send_melding_webhome` (fra `blueprints/scripts/varsel_pushover.yaml`).
+- Valgfritt: én input_boolean per kontaktor som «Feil-hjelper», og én input_number (0–100, steg 1) som teller for sprangkontrollen.
+
+### 10.2 Eksempler
+
+**Varmtvannsbereder:**
+```yaml
+alias: Bereder XK1 - Robot
+use_blueprint:
+  path: surematu/kontaktor_styring_overvaking.yaml
+  input:
+    output_switch: switch.bereder_xk1
+    notify_prefix: Tappevann
+    expected_state: alltid_pa
+    coil_sensor: sensor.bereder_xk1_spole_effekt
+    coil_expected: 2.5
+    power_sensor: sensor.bereder_xk1_effekt
+    power_full: 9000
+    fault_latch: input_boolean.bereder_xk1_feil
+```
+
+**Snøsmelt uten egen måler, mot hovedmåler:**
+```yaml
+alias: Snøsmelt IO (Ute) - Robot
+use_blueprint:
+  path: surematu/kontaktor_styring_overvaking.yaml
+  input:
+    output_switch: switch.snosmelt_io_ute
+    output_name: Oppkjørsel
+    notify_prefix: Snøsmelt
+    expected_state: folger
+    desired_entity: input_boolean.snosmelt_behov
+    control_output: true
+    switch_delay_s: 150
+    not_on_delay_min: 6
+    coil_sensor: sensor.snosmelt_io_ute_effekt_rele
+    coil_expected: 2.3
+    main_meter_sensor: sensor.strommaler_inntak_effekt
+    main_meter_expected: 2000
+    main_step_counter: input_number.snosmelt_io_ute_uten_sprang
+    fault_latch: input_boolean.snosmelt_io_ute_lastfeil
+```
+
+### 10.3 Relevante automasjoner og script
+
+| Blueprint | Formål |
+|---|---|
+| `kontaktor_overvaking.yaml` | Forgjengeren for ren overvåking. Denne blueprinten er bygget på den |
+| `snosmelt_styr_utgang.yaml` | Forgjengeren for snøsmelt. Har i tillegg pådrag med pulsing, som ikke er tatt med her |
+| `snosmelt_hent_data.yaml` | Beregner «Snøsmelt behov» |
+| `kontaktor_fellesfeil.yaml` | Samler feil fra flere kontaktorer |
+| `scripts/varsel_pushover.yaml` | Sender Pushover-varslene |
+
+### 10.4 Beregnede verdier og variabler
+
+| Steg | Variabel | Beskrivelse |
+|---|---|---|
+| 2 | `trigger_id`, `trigger_text` | Hvorfor automasjonen kjørte |
+| 4 | `has_state_check`, `control_active`, `has_coil`, `has_power`, `has_not_full`, `has_protection`, `has_main`, `has_main_min`, `has_main_step` | Hvilke sjekker og funksjoner som er i bruk |
+| 5 | `coil_limit`, `no_load_limit`, `not_full_limit`, `stuck_limit`, `main_limit`, `step_ok_limit`, `step_fail_limit` | Grensene regnet ut fra forventet verdi og prosent |
+| 6 | `switch_state_start`, `desired_state_start`, `should_be_on_start`, `should_be_off_start` | Tilstanden da kjøringen startet |
+| 7 | `planned_action`, `control_attempted`, `step_direction`, `step_measure`, `decision_text` | Hva styringen vil gjøre, og hele vurderingen i én setning |
+| 8-A til 8-C | `switch_delay_now_s`, `switch_needed_after_wait` | Ventetid i denne kjøringen, og om utgangen fortsatt skal kobles |
+| 8-D1 til 8-D8 | `step_before_1`–`4`, `step_after_1`–`3` | Hver avlesning av hovedmåleren |
+| 8-D10 til 8-D13 | `step_min_w`, `step_max_w`, `step_verdict`, `step_count_before`, `step_count_after`, `step_table` | Sikker og største mulige endring, dommen og telleren |
+| 9–10 | `should_be_on`, `should_be_off`, `fault_now_*` | Ønsket tilstand og hvilke feil som står nå |
+| 11 | `monitor_table` | Én rad per sjekk: målt verdi mot grense |
+| 12 | `main_blocks_ok`, `ok_now` | Om kontaktoren er bekreftet OK |
+| 17-B | `fault_still_stands` | Om feilen fortsatt gjelder når en kjøring som sto i kø kommer til |
+
+### 10.5 Feilhåndtering
+
+| Scenario | Håndtering |
+|---|---|
+| Ønsket-entiteten er utilgjengelig eller ukjent | Tolkes som AV |
+| Utgangen er utilgjengelig | Ingen kommando sendes. Riktig tilstand settes når den kommer tilbake |
+| Målesensor utilgjengelig | Ingen feil meldes for den målingen. Sprangkontrollen gir «ingen måling» |
+| Ønsket tilstand snur mens automasjonen venter eller måler | Utgangen kobles ikke. Neste kjøring i køen tar den nye tilstanden |
+| Ønsket tilstand pulser raskere enn forsinkelsene | Ingen feil meldes i pulsene |
+| Annet forbruk endrer seg samtidig med koblingen | Sprangkontrollen blir «uklar». Feil krever flere koblinger på rad |
+| Feil står allerede når Home Assistant starter | Fanges av oppstartsjekken (feil tilstand, spole, henger inne, vern) |
+
+### 10.6 Varsling og debug info
+
+Ingen egne debug-varsler. Feilsøking gjøres i sporloggen (Trace). Blueprintet lagrer de 30 siste kjøringene.
+
+| Spørsmål | Se på steg | Variabel |
+|---|---|---|
+| Hvorfor kjørte den nå? | 2 | `trigger_text` |
+| Hvorfor ble utgangen koblet, eller ikke rørt? | 7 | `decision_text` |
+| Hva viste hovedmåleren før og etter kobling? | 8-D13 | `step_table` |
+| Hva var målt, og hva var grensen? | 11 | `monitor_table` |
+
+### 10.7 Forskjeller fra de to forgjengerne
+
+| Fra | Endring |
+|---|---|
+| `kontaktor_overvaking` | «Slå kontaktoren PÅ igjen automatisk» heter nå «Styr utgangen etter ønsket tilstand». «Forventet tilstand» heter «Ønsket tilstand» og har fått «Følger en entitet». Triggeren `fault_not_on` heter `fault_wrong_state` |
+| `snosmelt_styr_utgang` | «Snøsmelt behov» velges som «Ønsket tilstand – entitet». «Effekt – forventet last» heter «Last – full effekt», og «Last – laveste godkjente andel» 70 % settes som «Ingen last – grense». «Delt måler» heter «Hovedmåler». Pådrag, periode og offset finnes ikke |
+
+### 10.8 Testet og ikke testet
+
+Testet 15.12.2026 i Home Assistant med prøve-entiteter (prøvebryter, prøve-hovedmåler og ønsket-entitet):
+
+- Innkobling med sprang på hovedmåleren: bestått, telleren 0.
+- Ut- og innkobling uten sprang: ikke bestått to ganger, telleren 2, feil-hjelperen PÅ.
+- Minstenivå: feil når hovedmåleren lå under grensen i hele forsinkelsen.
+- En feil fra hovedmåleren ble stående selv om kontaktoren ellers var i orden, og gikk bort etter en bestått kobling.
+
+Ikke testet: oppstartsjekken med «Følger en entitet», «feil tilstand» over 5 minutter, retting etter manuell betjening, og ventetid før innkobling på et anlegg i drift.
+
+## 11. Dokumentasjon
+
+- Blueprint: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_styring_overvaking.yaml
+- Forgjengere: https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_overvaking.md og https://github.com/surematu/WebHomeHelpFiles/blob/main/README_snosmelt_styr_utgang.md
+- Template-trigger: https://www.home-assistant.io/docs/automation/trigger/#template-trigger
