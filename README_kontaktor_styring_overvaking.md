@@ -1,6 +1,6 @@
 # Kontaktor – Styring og overvåking (én kontaktor)
 
-> **Utkast.** Blueprinten er ikke tatt i bruk på noe anlegg ennå. Den skal på sikt erstatte «Kontaktor - Overvåking» og «Snøsmelt - Styr utgang». De to gamle virker som før til anleggene er flyttet over.
+> **Under utprøving.** Blueprinten prøves ut på én snøsmelt-utgang (BrynBede) og én varmtvannsbereder (VToppen) fra 15.12.2026. Den skal på sikt erstatte «Kontaktor - Overvåking» og «Snøsmelt - Styr utgang». De to gamle virker som før til anleggene er flyttet over.
 
 ## 1. Formål
 
@@ -273,9 +273,16 @@ Ingen egne debug-varsler. Feilsøking gjøres i sporloggen (Trace). Blueprintet 
 | `kontaktor_overvaking` | «Slå kontaktoren PÅ igjen automatisk» heter nå «Styr utgangen etter ønsket tilstand». «Forventet tilstand» heter «Ønsket tilstand» og har fått «Følger en entitet». Triggeren `fault_not_on` heter `fault_wrong_state` |
 | `snosmelt_styr_utgang` | «Snøsmelt behov» velges som «Ønsket tilstand – entitet». «Effekt – forventet last» heter «Last – full effekt», og «Last – laveste godkjente andel» 70 % settes som «Ingen last – grense». «Delt måler» heter «Hovedmåler». Pådrag, periode og offset finnes ikke |
 
-### 10.8 Ikke testet
+### 10.8 Testet og ikke testet
 
-Blueprinten er bare kontrollert for gyldig YAML og Jinja-syntaks. Den har ikke kjørt i Home Assistant. Dette må testes før den tas i bruk: inn- og utkobling med og uten hovedmåler, oppstartsjekken med «Følger en entitet», og at «bekreftet OK» ikke slår av en feil fra hovedmåleren.
+Testet 15.12.2026 i Home Assistant med prøve-entiteter (prøvebryter, prøve-hovedmåler og ønsket-entitet):
+
+- Innkobling med sprang på hovedmåleren: bestått, telleren 0.
+- Ut- og innkobling uten sprang: ikke bestått to ganger, telleren 2, feil-hjelperen PÅ.
+- Minstenivå: feil når hovedmåleren lå under grensen i hele forsinkelsen.
+- En feil fra hovedmåleren ble stående selv om kontaktoren ellers var i orden, og gikk bort etter en bestått kobling.
+
+Ikke testet: oppstartsjekken med «Følger en entitet», «feil tilstand» over 5 minutter, retting etter manuell betjening, og ventetid før innkobling på et anlegg i drift.
 
 ## 11. Dokumentasjon
 

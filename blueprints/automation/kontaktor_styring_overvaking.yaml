@@ -1,7 +1,7 @@
 blueprint:
   name: Kontaktor - Styring og overvåking (WebHome Automation)
   description: >
-    UTKAST. Felles blueprint for ÉN kontaktor, enten den bare skal overvåkes eller også
+    UNDER UTPRØVING. Felles blueprint for ÉN kontaktor, enten den bare skal overvåkes eller også
     styres. Skal på sikt erstatte «Kontaktor - Overvåking» og «Snøsmelt - Styr utgang».
     Lag én automasjon per kontaktor, med navnet «<navn på bryteren> - Robot».
 
