@@ -1,8 +1,8 @@
 blueprint:
   name: Kontaktor - Styring og overvåking (WebHome Automation)
   description: >
-    UNDER UTPRØVING. Felles blueprint for ÉN kontaktor, enten den bare skal overvåkes eller også
-    styres. Skal på sikt erstatte «Kontaktor - Overvåking» og «Snøsmelt - Styr utgang».
+    Felles blueprint for ÉN kontaktor, enten den bare skal overvåkes eller også
+    styres. Erstatter «Kontaktor - Overvåking» og «Snøsmelt - Styr utgang».
     Lag én automasjon per kontaktor, med navnet «<navn på bryteren> - Robot».
 
     Ønsket tilstand:
@@ -33,7 +33,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_styring_overvaking.md
 
-    Blueprint versjon: 2026.12.00
+    Blueprint versjon: 2026.12.01
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_styring_overvaking.yaml

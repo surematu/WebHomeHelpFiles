@@ -1,6 +1,10 @@
 blueprint:
-  name: Snøsmelt - Styr utgang (WebHome Automation)
+  name: Snøsmelt - Styr utgang – UTGÅTT (WebHome Automation)
   description: >
+    UTGÅTT. Erstattet av «Kontaktor - Styring og overvåking»
+    (kontaktor_styring_overvaking.yaml). Ikke bruk denne til nye automasjoner.
+    Pådrag med pulsing finnes bare her, og er ikke videreført.
+
     Styrer ÉN utgang (f.eks. en kontaktor for varmekabel) ut fra «Snøsmelt behov»
     fra automasjonen «Snøsmelt - Hent data». Lag én automasjon per utgang, slik at
     hver utgang kan settes i manuell ved å skru av sin egen automasjon.
@@ -30,7 +34,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_snosmelt_styr_utgang.md
 
-    Blueprint versjon: 2026.12.00
+    Blueprint versjon: 2026.12.01
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/snosmelt_styr_utgang.yaml

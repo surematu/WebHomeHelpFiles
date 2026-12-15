@@ -1,6 +1,9 @@
 blueprint:
-  name: Kontaktor - Overvåking (WebHome Automation)
+  name: Kontaktor - Overvåking – UTGÅTT (WebHome Automation)
   description: >
+    UTGÅTT. Erstattet av «Kontaktor - Styring og overvåking»
+    (kontaktor_styring_overvaking.yaml). Ikke bruk denne til nye automasjoner.
+
     Overvåker ÉN kontaktor (f.eks. elkolbe i varmtvannsbereder, varmekabel eller
     annen fast last) og varsler via Pushover når noe er galt. Lag én automasjon per
     kontaktor, slik at samme logikk brukes på alle og overvåkingen kan skrus av
@@ -26,7 +29,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_overvaking.md
 
-    Blueprint versjon: 2026.11.04
+    Blueprint versjon: 2026.12.00
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_overvaking.yaml

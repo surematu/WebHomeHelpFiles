@@ -1,6 +1,6 @@
 # Snøsmelt – hjelpere for blueprintene
 #   blueprints/automation/snosmelt_hent_data.yaml
-#   blueprints/automation/snosmelt_styr_utgang.yaml
+#   blueprints/automation/kontaktor_styring_overvaking.yaml
 #
 # Bruk:
 #   1. Kopier denne filen til /config/packages/snosmelt_hjelpere.yaml
@@ -14,7 +14,7 @@
 # Alternativt kan de samme hjelperne opprettes manuelt under
 # Innstillinger → Enheter og tjenester → Hjelpere (se README_snosmelt_hent_data.md).
 #
-# Versjon: 2026.11.06
+# Versjon: 2026.12.00
 
 input_boolean:
   snosmelt_behov:

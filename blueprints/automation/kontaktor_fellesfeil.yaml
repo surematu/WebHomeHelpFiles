@@ -24,7 +24,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_fellesfeil.md
 
-    Blueprint versjon: 2026.11.01
+    Blueprint versjon: 2026.12.00
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_fellesfeil.yaml
@@ -57,7 +57,7 @@ blueprint:
         robots:
           name: Roboter per kontaktor
           description: >
-            Automasjonene fra «Kontaktor - Overvåking», én per kontaktor
+            Automasjonene fra «Kontaktor - Styring og overvåking», én per kontaktor
             («<bryternavn> - Robot»). Er én av dem AV, varsles det med en gang.
           default: []
           selector:
