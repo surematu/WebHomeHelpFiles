@@ -207,6 +207,17 @@ Installasjon på et nytt anlegg, steg for steg:
 
 ---
 
+### kontaktor_styring_overvaking.yaml — Kontaktor - Styring og overvåking (utkast)
+
+Felles blueprint for én kontaktor, enten den bare skal overvåkes (varmtvannsbereder, utelys) eller også styres (snøsmelting). Du velger ønsket tilstand: alltid PÅ, følger en entitet, eller ingen fast tilstand. Automasjonen varsler via Pushover når kontaktoren ikke står som ønsket, når spolen ikke trekker, når lasten mangler eller ikke når full effekt, når kontaktoren henger inne, eller når reléet melder vern. Har kontaktoren ikke egen effektmåler, kan den overvåkes mot tavlas hovedmåler. Det lages én automasjon per kontaktor.
+
+Utkast: ikke tatt i bruk på noe anlegg ennå. Skal på sikt erstatte «Kontaktor - Overvåking» og «Snøsmelt - Styr utgang».
+
+Detaljert funksjonsbeskrivelse:
+- [README_kontaktor_styring_overvaking.md](./README_kontaktor_styring_overvaking.md)
+
+---
+
 ### kontaktor_overvaking.yaml — Kontaktor - Overvåking
 
 Overvåker én kontaktor (f.eks. elkolbe i varmtvannsbereder, varmekabel eller annen fast last) og varsler via Pushover når den ikke ligger inne som forventet, når spolen ikke trekker, når lasten mangler eller ikke når full effekt, når kontaktoren henger inne, eller når reléet melder vern. Det lages én automasjon per kontaktor fra samme blueprint, slik at samme logikk brukes på alle og alle grenser justeres på ett sted per kontaktor. Automasjonen styrer ingenting som standard, men kan valgfritt slå kontaktoren PÅ igjen hvis den skal være alltid PÅ.
