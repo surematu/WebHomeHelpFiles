@@ -2,7 +2,7 @@
 
 ## 1. Formål
 
-Overordnet robot for en gruppe kontaktorer som overvåkes med «Kontaktor - Overvåking» (én robot per kontaktor). Den sender Pushover for anlegget som helhet: straks når en robot for en kontaktor er skrudd av, en samlet påminnelse så lenge fellesfeilen står, og «Tilbake i normal drift» når feilen er borte. Den gjentar ikke det robotene per kontaktor allerede har varslet, slik at det ikke blir dobbeltvarsling.
+Overordnet robot for en gruppe kontaktorer som overvåkes med «Kontaktor - Styring og overvåking» (én robot per kontaktor). Den sender Pushover for anlegget som helhet: straks når en robot for en kontaktor er skrudd av, en samlet påminnelse så lenge fellesfeilen står, og «Tilbake i normal drift» når feilen er borte. Den gjentar ikke det robotene per kontaktor allerede har varslet, slik at det ikke blir dobbeltvarsling.
 
 Valgfritt kan den også varsle **andre feil** på anlegget enn kontaktorene, f.eks. kaldt varmtvann eller varmepumpe som ikke leverer varme. Feilen avgjøres av en binary_sensor (gjerne en mal-hjelper med forsinkelse). Roboten varsler straks den slår inn, sender «OK igjen» når den er borte, og tar den med i påminnelsen. Det trengs ingen egen automasjon for varslingen.
 
@@ -59,7 +59,7 @@ Nei. Tavla viser da «Under sjekk» (gul) på dashbordet og hjemsiden, men det e
 
 - Fellesfeil (binary_sensor), f.eks. «Tappevann - Fellesfeil».
 - Valgfritt: fellesfeil-årsak (sensor med kort tekst), f.eks. «Tappevann - Fellesfeil årsak».
-- Robotene per kontaktor (automasjonene fra «Kontaktor - Overvåking»).
+- Robotene per kontaktor (automasjonene fra «Kontaktor - Styring og overvåking»).
 - Valgfritt: andre feil (binary_sensor), f.eks. «Tappevann - RS50-54 Varmtvann» og «Tappevann - RS50-54 Varmepumpe».
 - Hjelperen «<Anlegg> - Feil sist varslet» (input_datetime med dato og tid).
 - Scriptet `script.varsel_pushover_send_melding_webhome`.
@@ -72,7 +72,7 @@ Nei. Tavla viser da «Under sjekk» (gul) på dashbordet og hjemsiden, men det e
 |---|---:|---|
 | Fellesfeil | – | binary_sensor som er PÅ når anlegget har feil |
 | Fellesfeil årsak (valgfri) | tom | Sensor med kort tekst om hva som er feil. Brukes i varselteksten |
-| Roboter per kontaktor | tom | Robotene fra «Kontaktor - Overvåking». Er én AV, varsles det med en gang |
+| Roboter per kontaktor | tom | Robotene fra «Kontaktor - Styring og overvåking». Er én AV, varsles det med en gang |
 | Andre feil (valgfri) | tom | binary_sensor-er for andre feil enn kontaktorene. Varsles når én er PÅ i 1 minutt, «OK igjen» når den er AV. Forsinkelsen legges i sensoren |
 | Feil sist varslet | – | input_datetime (dato og tid). 2000-01-01 00:00 = ikke varslet |
 | Anlegg i varseltittel | Kontaktor | F.eks. «Tappevann» gir «🔔 Tappevann - Fellesfeil» |
@@ -143,7 +143,7 @@ Hver gang det sendes robot AV-varsel eller påminnelse, settes «Feil sist varsl
 ## 9. Annet
 
 - Navn på automasjonen: «<Anlegg> - Robot», f.eks. «Tappevann - Robot».
-- Varslene per kontaktor kommer fra robotene per kontaktor (se [README_kontaktor_overvaking.md](./README_kontaktor_overvaking.md), avsnitt 8).
+- Varslene per kontaktor kommer fra robotene per kontaktor (se [README_kontaktor_styring_overvaking.md](./README_kontaktor_styring_overvaking.md), avsnitt 8).
 - Samme oppsett som for snøsmelt: «Snøsmelt - Hent data» sender fellesfeil og robotene per kontaktor sender detaljene.
 
 ## 10. Avansert
@@ -151,7 +151,7 @@ Hver gang det sendes robot AV-varsel eller påminnelse, settes «Feil sist varsl
 ### 10.1 Forutsettninger
 
 - Home Assistant 2025.11.0 eller nyere.
-- «Kontaktor - Overvåking» satt opp med feil-hjelper per kontaktor.
+- «Kontaktor - Styring og overvåking» satt opp med feil-hjelper per kontaktor.
 - Fellesfeil og årsak, f.eks. fra [packages/kontaktor_overvaking_status_eksempel.yaml](./packages/kontaktor_overvaking_status_eksempel.yaml).
 - `input_datetime.<anlegg>_feil_sist_varslet` med dato og tid. Sett den til 2000-01-01 00:00 når den er laget.
 - `script.varsel_pushover_send_melding_webhome`.
@@ -191,7 +191,7 @@ state: >-
 
 | Blueprint | Formål |
 |---|---|
-| `kontaktor_overvaking.yaml` | Robot per kontaktor. Varsler hva som er feil på kontaktoren |
+| `kontaktor_styring_overvaking.yaml` | Robot per kontaktor. Varsler hva som er feil på kontaktoren |
 | `scripts/varsel_pushover.yaml` | Sender Pushover-varslene |
 | `snosmelt_hent_data.yaml` | Tilsvarende fellesfeil-varsel for snøsmelt |
 
@@ -223,5 +223,5 @@ Ingen egne debug-varsler. Se `decision_text` i steg 6 i sporloggen (steg 7–12 
 ## 11. Dokumentasjon
 
 - Blueprint: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_fellesfeil.yaml
-- Robot per kontaktor: https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_overvaking.md
+- Robot per kontaktor: https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_styring_overvaking.md
 - Installasjon på nytt anlegg: https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_installasjon.md

@@ -4,7 +4,7 @@ Oppskrift for å sette opp hele snøsmelt-løsningen på en ny Home Assistant-in
 
 Oppskriften er skrevet slik at den kan følges både for hånd og av en AI-assistent som jobber i nettleseren (se §9).
 
-Versjon: 2026.12.00
+Versjon: 2026.12.01
 
 ## 1. Hva løsningen består av
 
@@ -12,17 +12,17 @@ Versjon: 2026.12.00
 |---|---|---|---|
 | Hjelpere | [packages/snosmelt_hjelpere.yaml](./packages/snosmelt_hjelpere.yaml) | 1 sett | Lagrer driftsstatus, årsak, tidspunkter og manuell kjøring. Faste entitets-ID-er |
 | Snøsmelt - Hent data | [blueprints/automation/snosmelt_hent_data.yaml](./blueprints/automation/snosmelt_hent_data.yaml) | 1 automasjon | Leser værvarselet, avgjør om anlegget skal gå, skriver statustekstene og sender Pushover ved fellesfeil |
-| Snøsmelt - Styr utgang | [blueprints/automation/snosmelt_styr_utgang.yaml](./blueprints/automation/snosmelt_styr_utgang.yaml) | 1 automasjon per kontaktor | Slår kontaktoren av og på etter driftsstatusen, overvåker last og spole, sender Pushover ved feil |
+| Kontaktor - Styring og overvåking | [blueprints/automation/kontaktor_styring_overvaking.yaml](./blueprints/automation/kontaktor_styring_overvaking.yaml) | 1 robot per kontaktor | Slår kontaktoren av og på etter driftsstatusen, overvåker last og spole, sender Pushover ved feil |
 | Feilsensorer og fellesfeil | [packages/snosmelt_fellesfeil_eksempel.yaml](./packages/snosmelt_fellesfeil_eksempel.yaml) | 1 per kontaktor, 2 per tavle, 3 for anlegget | Lamper til dashbordet: Feil per kontaktor, Status per tavle, Fellesfeil og Samlestatus |
 | Dashbord | [dashboards/snosmelt_dashbord_eksempel.yaml](./dashboards/snosmelt_dashbord_eksempel.yaml) | 3 typer visninger | Startside for bruker, feilsøking for admin, én side per tavle |
 | Pushover-script | [blueprints/scripts/varsel_pushover.yaml](./blueprints/scripts/varsel_pushover.yaml) | 1 script | Sender varslene. Må være versjon 2026.08.01 eller nyere |
 
-Funksjonen er beskrevet i [README_snosmelt_hent_data.md](./README_snosmelt_hent_data.md) og [README_snosmelt_styr_utgang.md](./README_snosmelt_styr_utgang.md).
+Funksjonen er beskrevet i [README_snosmelt_hent_data.md](./README_snosmelt_hent_data.md) og [README_kontaktor_styring_overvaking.md](./README_kontaktor_styring_overvaking.md). Roboten per kontaktor het tidligere «Snøsmelt - Styr utgang», som er utgått.
 
 Kjeden er:
 
 ```
-Værvarsel → Hent data → Snøsmelt - Driftsstatus → Styr utgang (én per kontaktor) → kontaktor
+Værvarsel → Hent data → Snøsmelt - Driftsstatus → robot (én per kontaktor) → kontaktor
                                                         ↓
               kontaktor Feil → tavle Feil/Status → Fellesfeil → Samlestatus → dashbord og Pushover
 ```
@@ -46,9 +46,10 @@ Samle dette før noe opprettes:
 |---|---|---|
 | Weather-entitet med timevarsel (temperatur, nedbør, luftfuktighet) | Hent data | `weather.forecast_home` |
 | Tavler og navn på dem | Tavle-sensorer, tavlesider | Tavle A |
-| Per kontaktor: bryter (switch) | Styr utgang, Feil-sensor | `switch.tavle_a_kontaktor_1` |
-| Per kontaktor: sensor for last, og normal last når den er inne | Styr utgang, Feil-sensor | `sensor.tavle_a_kontaktor_1_effekt`, 6500 W |
-| Per kontaktor: sensor for spoleeffekt og normal verdi (valgfri) | Styr utgang | `sensor.tavle_a_kontaktor_1_spole_effekt`, 2,5 W |
+| Per kontaktor: bryter (switch) | Robot, Feil-sensor | `switch.tavle_a_kontaktor_1` |
+| Per kontaktor: sensor for last, og normal last når den er inne | Robot, Feil-sensor | `sensor.tavle_a_kontaktor_1_effekt`, 6500 W |
+| Per kontaktor: sensor for spoleeffekt og normal verdi (valgfri) | Robot |
+| Uten egen måler: tavlas hovedmåler, og hva kontaktoren trekker | Robot | `sensor.strommaler_inntak_effekt`, 2000 W | `sensor.tavle_a_kontaktor_1_spole_effekt`, 2,5 W |
 | Eksisterende snøsmelt-automasjoner og hvilke brytere de styrer | §6.3 | – |
 | Om Pushover-scriptet finnes, og hvilken versjon | §4 | `script.varsel_pushover_send_melding_webhome` |
 | Installerte egendefinerte kort | Dashbord | Bubble Card, plotly-graph |
@@ -110,7 +111,7 @@ Opprettes hjelperne i brukergrensesnittet, lages ID-en av navnet og blir feil (f
 Importer begge fra GitHub (Innstillinger → Automasjoner og scener → Blueprints → Importer blueprint):
 
 - `https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/snosmelt_hent_data.yaml`
-- `https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/snosmelt_styr_utgang.yaml`
+- `https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_styring_overvaking.yaml`
 
 Kontroller versjonsnummeret i beskrivelsen etter import. GitHub kan levere en gammel utgave i noen minutter etter en endring.
 
@@ -144,7 +145,7 @@ Har den gamle automasjonen samme navn, gi den et nytt navn og ny entitets-ID fø
 
 **Kontroll:** kjør automasjonen én gang og åpne sporingen (trace). Den skal fullføre, «Snøsmelt - Årsak» og «Snøsmelt - Årsak - Utvidet forklaring» skal ha fått tekst, og «Snøsmelt - Sist fullført» skal vise tidspunktet. Stemmer statusen med værvarselet?
 
-### 6.3 Snøsmelt - Styr utgang (én per kontaktor)
+### 6.3 Robot per kontaktor (Kontaktor - Styring og overvåking)
 
 Start med **én** kontaktor.
 
@@ -153,16 +154,25 @@ Start med **én** kontaktor.
 ```yaml
 alias: Tavle A Kontaktor 1 - Robot
 use_blueprint:
-  path: surematu/snosmelt_styr_utgang.yaml
+  path: surematu/kontaktor_styring_overvaking.yaml
   input:
-    demand_entity: input_boolean.snosmelt_behov
     output_switch: switch.tavle_a_kontaktor_1
     output_name: Tavle A Kontaktor 1
+    notify_prefix: Snøsmelt
+    expected_state: folger                    # følger en entitet
+    desired_entity: input_boolean.snosmelt_behov
+    control_output: true                      # roboten kobler kontaktoren
+    switch_delay_random_s: 30                 # sprer innkoblingen
     power_sensor: sensor.tavle_a_kontaktor_1_effekt
-    power_expected: 6500
+    power_full: 6500
+    no_load_pct: 70                           # fast varmekabel: lav last er feil
+    no_load_delay_min: 2
+    not_full_pct: 0                           # «ikke full last» brukes ikke på snøsmelt
     coil_sensor: sensor.tavle_a_kontaktor_1_spole_effekt
     coil_expected: 2.5
 ```
+
+Standardverdiene i blueprinten passer for en varmtvannsbereder. Verdiene over er de som skal skrives inn for snøsmelt.
 
 Rekkefølge når det finnes en eldre styring:
 
@@ -179,22 +189,28 @@ Mellom steg 2 og 3 er kontaktoren uten styring. Gjør stegene rett etter hverand
 ```yaml
     output_switch: switch.snosmelt_io_ute
     output_name: Oppkjørsel
+    notify_prefix: Snøsmelt
+    expected_state: folger
+    desired_entity: input_boolean.snosmelt_behov
+    control_output: true
     coil_sensor: sensor.snosmelt_io_ute_effekt_rele
     coil_expected: 2.3
 ```
 
-**Uten egen effektmåler, men med en måler som også måler annet (delt måler):** legg til den delte måleren, forventet last og en tall-hjelper for sprangkontrollen. Automasjonen ser da om måleren gjør et sprang ved inn- og utkobling, og om den ligger over utgangens egen last mens utgangen står på. Se [README_snosmelt_styr_utgang.md](./README_snosmelt_styr_utgang.md) §2.4 og §6.
+**Uten egen effektmåler, men med en hovedmåler for tavla:** legg til hovedmåleren, hva kontaktoren trekker, og en tall-hjelper for sprangkontrollen. Roboten ser da om måleren gjør et sprang ved inn- og utkobling, og om den ligger over kontaktorens egen last mens kontaktoren står på. Se [README_kontaktor_styring_overvaking.md](./README_kontaktor_styring_overvaking.md) §2.3 og §6.
 
 ```yaml
-    shared_power_sensor: sensor.strommaler_inntak_effekt
-    shared_power_expected: 2000
-    shared_fail_counter: input_number.snosmelt_io_ute_uten_sprang
+    switch_delay_s: 150
+    not_on_delay_min: 6
+    main_meter_sensor: sensor.strommaler_inntak_effekt
+    main_meter_expected: 2000
+    main_step_counter: input_number.snosmelt_io_ute_uten_sprang
     fault_latch: input_boolean.snosmelt_io_ute_lastfeil
 ```
 
-Lag de to hjelperne først: en tall-hjelper (0–100, steg 1) og en bryter-hjelper. Med sprangkontroll kobler utgangen ca. 3 minutter etter at driftsstatusen endret seg.
+Lag de to hjelperne først: en tall-hjelper (0–100, steg 1) og en bryter-hjelper. Med sprangkontroll kobler utgangen ca. 3 minutter etter at driftsstatusen endret seg. Velg hovedmåleren for den tavla kontaktoren står i.
 
-**Kontroll:** med driftsstatus AV skal kontaktoren være av. Start manuell kjøring: kontaktoren skal gå inn innen den tilfeldige startforsinkelsen (0 til 30 s) og lasten skal komme opp på normalt nivå. Stopp manuell kjøring: kontaktoren skal gå ut.
+**Kontroll:** med driftsstatus AV skal kontaktoren være av. Start manuell kjøring: kontaktoren skal gå inn innen den tilfeldige ventetiden (0 til 30 s) og lasten skal komme opp på normalt nivå. Stopp manuell kjøring: kontaktoren skal gå ut.
 
 ## 7. Feilsensorer, fellesfeil og samlestatus
 
@@ -209,15 +225,15 @@ Bruk [packages/snosmelt_fellesfeil_eksempel.yaml](./packages/snosmelt_fellesfeil
 | Anlegg | `sensor.snosmelt_fellesfeil_arsak` | Snøsmelt - Fellesfeil årsak | Årsaken i klartekst, eller «Ingen feil» |
 | Anlegg | `sensor.snosmelt_samlestatus` | Snøsmelt - Samlestatus | Av / På / Fellesfeil |
 
-- **Grensen for lav last** settes til ca. 70 % av normal last, samme andel som standarden i «Styr utgang».
+- **Grensen for lav last** settes til ca. 70 % av normal last, samme andel som «Ingen last – grense» i roboten.
 - **Uten effektmåler** brukes spoleeffekten i feilsensoren i stedet for lasten: feil når bryteren er på og spolen trekker under ca. 30 % av normalt.
-- **Med delt måler og sprangkontroll** legges feil-hjelperen fra «Styr utgang» inn i feilsensoren (`or is_state('input_boolean.<...>_lastfeil', 'on')`). Regelen «driftsstatus PÅ og bryteren av» må da vente lenger enn robotens ventetid før kobling, f.eks. ved å kreve at driftsstatusen har vært PÅ i minst 6 minutter: `(now() - states.input_boolean.snosmelt_behov.last_changed).total_seconds() > 360`. Ellers gir hver start fellesfeil og varsel.
+- **Med hovedmåler og sprangkontroll** legges feil-hjelperen fra roboten inn i feilsensoren (`or is_state('input_boolean.<...>_lastfeil', 'on')`). Regelen «driftsstatus PÅ og bryteren av» må da vente lenger enn robotens ventetid før kobling, f.eks. ved å kreve at driftsstatusen har vært PÅ i minst 6 minutter: `(now() - states.input_boolean.snosmelt_behov.last_changed).total_seconds() > 360`. Ellers gir hver start fellesfeil og varsel.
 - **Opprett robotene før feilsensorene.** Feilsensoren slår ut når roboten ikke finnes eller er av, og gir da fellesfeil og varsel etter ett minutt.
 - **Ett anlegg, én utgang:** behold de samme nivåene (utgang → «tavle» → fellesfeil), med ett navn for stedet, f.eks. «Snøsmelt - Oppkjørsel Feil» og «Snøsmelt - Oppkjørsel Status». Da er dashbord og sensorer like på alle anlegg.
 - **Navn:** feilsensoren til en kontaktor følger navnet til bryteren med « Feil» bak. Alt annet har prefikset «Snøsmelt - ».
 - **Ikon:** `mdi:bell-alert` på alle feilsensorer, `device_class: problem`.
 - **Faste ID-er:** `binary_sensor.snosmelt_fellesfeil` og `sensor.snosmelt_fellesfeil_arsak` leses av «Hent data» og må hete nøyaktig dette. Uten dem sendes ikke Pushover ved fellesfeil.
-- **Reglene «driftsstatus PÅ og bryteren av» og «automatikken er av»** skal bare ligge på kontaktorer som styres av «Styr utgang». Ellers gir kontaktorer som ennå styres av en eldre løsning falsk feil.
+- **Reglene «driftsstatus PÅ og bryteren av» og «automatikken er av»** skal bare ligge på kontaktorer som styres av roboten. Ellers gir kontaktorer som ennå styres av en eldre løsning falsk feil.
 - **Automatikk av gir feil.** En kontaktor skal ikke stå i manuell. Slås automatikken av, blir bjella rød etter 1 minutt, fellesfeilen slår inn med årsak «Automatikken for … er av.», og det sendes Pushover hver 24. time til den er slått på igjen.
 
 **Kontroll:** alle sensorene viser OK / Av / «Ingen feil» i normal drift. Slå av automasjonen for én kontaktor: kontaktorens Feil skal gå til Problem etter 1 minutt, deretter tavla, Fellesfeil og Samlestatus.
@@ -291,7 +307,7 @@ Arbeidsmåte:
 | 1 | Kjør «Hent data» manuelt | Fullfører, årsak og forklaring oppdatert, «Sist fullført» satt |
 | 2 | Manuell kjøring på | Driftsstatus PÅ, kontaktoren inne innen 30 s, grønn statusboks, tavle-flis gul |
 | 3 | Manuell kjøring av | Driftsstatus følger været igjen, kontaktoren ute |
-| 4 | Slå en kontaktor på for hånd mens driftsstatus er AV | Automasjonen slår den av igjen etter ca. 35 s |
+| 4 | Slå en kontaktor på for hånd mens driftsstatus er AV | Roboten slår den av igjen etter ca. 2 minutter (ventetid + 95 s) |
 | 5 | Slå av kontaktorens automasjon | Rød bjelle på kontaktoren etter 1 minutt, tavla Problem, Fellesfeil, rødt Pushover-varsel «🔔 Snøsmelt - Fellesfeil» ca. 1 minutt etter det |
 | 6 | Slå automasjonen på igjen | Kontaktoren følger driftsstatusen straks, feilene forsvinner, og etter 1 minutt kommer Pushover «✅ Snøsmelt - Tilbake i normal drift» |
 | 7 | Slå av «Hent data» | Fellesfeil med årsak «Snøsmeltingen er skrudd av». Det sendes ikke Pushover i dette tilfellet |
@@ -311,5 +327,5 @@ Testene som gir Pushover (nr. 5 og 6) avtales på forhånd med den som mottar va
 
 - Er «Hent data» slått av, sendes ingen Pushover. Fellesfeil-lampa blir rød.
 - Når «Hent data» lagres eller blueprintet oppdateres, er automasjonen utilgjengelig et øyeblikk. Fellesfeilen blinker da på og av i samme sekund. Det gir ingen varsler, men én ekstra kjøring ett minutt senere.
-- «Styr utgang» har ingen egen sjekk for at den selv har stoppet. Går ikke kontaktoren inn ved behov, fanges det av feilsensoren og fellesfeilen.
+- Roboten har ingen egen sjekk for at den selv har stoppet. Går ikke kontaktoren inn ved behov, fanges det av feilsensoren og fellesfeilen.
 - Spådommen om neste start brukes bare i teksten. Start og stopp følger timene i innstillingene.

@@ -1,6 +1,6 @@
 # Kontaktor – Styring og overvåking (én kontaktor)
 
-> **Under utprøving.** Blueprinten prøves ut på én snøsmelt-utgang (BrynBede) og én varmtvannsbereder (VToppen) fra 15.12.2026. Den skal på sikt erstatte «Kontaktor - Overvåking» og «Snøsmelt - Styr utgang». De to gamle virker som før til anleggene er flyttet over.
+> Erstatter «Kontaktor - Overvåking» og «Snøsmelt - Styr utgang» fra 15.12.2026. De to gamle er merket utgått.
 
 ## 1. Formål
 
@@ -220,8 +220,8 @@ use_blueprint:
 
 | Blueprint | Formål |
 |---|---|
-| `kontaktor_overvaking.yaml` | Forgjengeren for ren overvåking. Denne blueprinten er bygget på den |
-| `snosmelt_styr_utgang.yaml` | Forgjengeren for snøsmelt. Har i tillegg pådrag med pulsing, som ikke er tatt med her |
+| `kontaktor_overvaking.yaml` | Utgått forgjenger for ren overvåking. Denne blueprinten er bygget på den |
+| `snosmelt_styr_utgang.yaml` | Utgått forgjenger for snøsmelt. Hadde i tillegg pådrag med pulsing, som ikke er tatt med her |
 | `snosmelt_hent_data.yaml` | Beregner «Snøsmelt behov» |
 | `kontaktor_fellesfeil.yaml` | Samler feil fra flere kontaktorer |
 | `scripts/varsel_pushover.yaml` | Sender Pushover-varslene |
@@ -277,6 +277,7 @@ Ingen egne debug-varsler. Feilsøking gjøres i sporloggen (Trace). Blueprintet 
 
 Testet 15.12.2026 i Home Assistant med prøve-entiteter (prøvebryter, prøve-hovedmåler og ønsket-entitet):
 
+- Styring med egen lastmåler, uten hovedmåler: inn etter tilfeldig ventetid, ut med en gang, og «ingen last» når lasten manglet.
 - Innkobling med sprang på hovedmåleren: bestått, telleren 0.
 - Ut- og innkobling uten sprang: ikke bestått to ganger, telleren 2, feil-hjelperen PÅ.
 - Minstenivå: feil når hovedmåleren lå under grensen i hele forsinkelsen.

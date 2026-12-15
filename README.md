@@ -195,7 +195,9 @@ Detaljert funksjonsbeskrivelse:
 
 ---
 
-### snosmelt_styr_utgang.yaml — Snøsmelt - Styr utgang
+### snosmelt_styr_utgang.yaml — Snøsmelt - Styr utgang (utgått)
+
+**Utgått.** Bruk `kontaktor_styring_overvaking.yaml`.
 
 Styrer én utgang (f.eks. en kontaktor for varmekabel) ut fra «Snøsmelt behov» fra automasjonen «Snøsmelt - Hent data». Det lages én automasjon per utgang, slik at en enkelt kontaktor kan settes i manuell ved å skru av sin egen automasjon. Automasjonen kan også overvåke last og spoleeffekt og sende varsel via Pushover når utgangen er PÅ uten at det trekkes forventet effekt. Har utgangen ikke egen effektmåler, kan den overvåkes mot en delt måler (f.eks. strømmåleren på inntaket): automasjonen ser om måleren gjør et sprang når utgangen kobles inn og ut, uten å koble noe ekstra.
 
@@ -207,18 +209,20 @@ Installasjon på et nytt anlegg, steg for steg:
 
 ---
 
-### kontaktor_styring_overvaking.yaml — Kontaktor - Styring og overvåking (under utprøving)
+### kontaktor_styring_overvaking.yaml — Kontaktor - Styring og overvåking
 
 Felles blueprint for én kontaktor, enten den bare skal overvåkes (varmtvannsbereder, utelys) eller også styres (snøsmelting). Du velger ønsket tilstand: alltid PÅ, følger en entitet, eller ingen fast tilstand. Automasjonen varsler via Pushover når kontaktoren ikke står som ønsket, når spolen ikke trekker, når lasten mangler eller ikke når full effekt, når kontaktoren henger inne, eller når reléet melder vern. Har kontaktoren ikke egen effektmåler, kan den overvåkes mot tavlas hovedmåler. Det lages én automasjon per kontaktor.
 
-Under utprøving på én snøsmelt-utgang og én varmtvannsbereder. Skal på sikt erstatte «Kontaktor - Overvåking» og «Snøsmelt - Styr utgang».
+Erstatter «Kontaktor - Overvåking» og «Snøsmelt - Styr utgang».
 
 Detaljert funksjonsbeskrivelse:
 - [README_kontaktor_styring_overvaking.md](./README_kontaktor_styring_overvaking.md)
 
 ---
 
-### kontaktor_overvaking.yaml — Kontaktor - Overvåking
+### kontaktor_overvaking.yaml — Kontaktor - Overvåking (utgått)
+
+**Utgått.** Bruk `kontaktor_styring_overvaking.yaml`.
 
 Overvåker én kontaktor (f.eks. elkolbe i varmtvannsbereder, varmekabel eller annen fast last) og varsler via Pushover når den ikke ligger inne som forventet, når spolen ikke trekker, når lasten mangler eller ikke når full effekt, når kontaktoren henger inne, eller når reléet melder vern. Det lages én automasjon per kontaktor fra samme blueprint, slik at samme logikk brukes på alle og alle grenser justeres på ett sted per kontaktor. Automasjonen styrer ingenting som standard, men kan valgfritt slå kontaktoren PÅ igjen hvis den skal være alltid PÅ.
 

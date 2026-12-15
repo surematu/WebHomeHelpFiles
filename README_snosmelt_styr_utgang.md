@@ -1,5 +1,7 @@
 # Snøsmelt – Styr utgang (én kontaktor)
 
+> **Utgått.** Erstattet av [Kontaktor – Styring og overvåking](./README_kontaktor_styring_overvaking.md) 15.12.2026. Ikke bruk denne blueprinten til nye automasjoner. Dokumentet beholdes for anlegg som ennå ikke er flyttet over, og som bakgrunn.
+
 ## 1. Formål
 
 Styrer én utgang (f.eks. en kontaktor for varmekabel) ut fra «Snøsmelt behov» fra automasjonen «Snøsmelt - Hent data». Det lages én automasjon per utgang, slik at en enkelt kontaktor kan settes i manuell ved å skru av sin egen automasjon. Automasjonen kan også overvåke last og spoleeffekt og sende varsel via Pushover når utgangen er PÅ uten at det trekkes forventet effekt. Har utgangen ikke egen effektmåler, kan den overvåkes mot en delt måler (f.eks. strømmåleren på inntaket): automasjonen ser om måleren gjør et sprang når utgangen kobles inn og ut, uten å koble noe ekstra.

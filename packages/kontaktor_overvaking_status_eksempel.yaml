@@ -1,14 +1,14 @@
 # Kontaktor – Overvåking: eksempel på antall feil, tavlestatus, fellesfeil og samlet status
 #
 # Hører til blueprintene
-#   blueprints/automation/kontaktor_overvaking.yaml
+#   blueprints/automation/kontaktor_styring_overvaking.yaml
 #   blueprints/automation/kontaktor_fellesfeil.yaml
 # Installasjon steg for steg: README_kontaktor_installasjon.md
 #
 # Dette er et EKSEMPEL som må tilpasses anlegget: bytt ut entitetene merket
 # «TILPASS» med anleggets egne feil-hjelpere og automasjoner, og lag én blokk per
 # tavle. Navnene under er de som brukes på vtoppen for tappevann
-# (README_kontaktor_overvaking.md, avsnitt 10.2). Bytt «Tappevann» med anlegget.
+# (README_kontaktor_styring_overvaking.md, avsnitt 10.2). Bytt «Tappevann» med anlegget.
 #
 # Kjeden er:
 #   Feil-hjelper per kontaktor + automasjonen PÅ/AV → Antall feil per tavle ─┐
@@ -51,7 +51,7 @@
 # (Innstillinger → Enheter og tjenester → Hjelpere → Mal), med de samme malene.
 # Det er gjort slik på vtoppen.
 #
-# Versjon: 2026.11.06
+# Versjon: 2026.12.00
 
 template:
   - sensor:

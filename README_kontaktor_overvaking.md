@@ -1,5 +1,7 @@
 # Kontaktor – Overvåking (én kontaktor)
 
+> **Utgått.** Erstattet av [Kontaktor – Styring og overvåking](./README_kontaktor_styring_overvaking.md) 15.12.2026. Ikke bruk denne blueprinten til nye automasjoner. Dokumentet beholdes for anlegg som ennå ikke er flyttet over, og som bakgrunn.
+
 ## 1. Formål
 
 Overvåker én kontaktor (f.eks. elkolbe i varmtvannsbereder, varmekabel eller annen fast last) og varsler via Pushover når den ikke ligger inne som forventet, når spolen ikke trekker, når lasten mangler eller ikke når full effekt, når kontaktoren henger inne, eller når reléet melder vern. Det lages én automasjon per kontaktor fra samme blueprint, slik at samme logikk brukes på alle og alle grenser justeres på ett sted per kontaktor. Automasjonen styrer ingenting som standard, men kan valgfritt slå kontaktoren PÅ igjen hvis den skal være alltid PÅ.

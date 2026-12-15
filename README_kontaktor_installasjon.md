@@ -6,13 +6,13 @@ Oppskriften er skrevet slik at den kan følges både for hånd og av en AI-assis
 
 I eksemplene står **«Tappevann»** for anlegget og **«RS50-54»** for en tavle. Bytt med anleggets egne navn.
 
-Versjon: 2026.11.04
+Versjon: 2026.12.00
 
 ## 1. Hva løsningen består av
 
 | Del | Fil | Antall | Hva den gjør |
 |---|---|---|---|
-| Kontaktor - Overvåking | [blueprints/automation/kontaktor_overvaking.yaml](./blueprints/automation/kontaktor_overvaking.yaml) | 1 robot per kontaktor | Sjekker ikke på, spole, ingen last, ikke full last, henger inne og vern. Varsler hva som er feil, og «OK igjen» |
+| Kontaktor - Styring og overvåking | [blueprints/automation/kontaktor_styring_overvaking.yaml](./blueprints/automation/kontaktor_styring_overvaking.yaml) | 1 robot per kontaktor | Sjekker feil tilstand, spole, ingen last, ikke full last, henger inne og vern. Varsler hva som er feil, og «OK igjen» |
 | Feil-hjelper | – | 1 per kontaktor | input_boolean som roboten slår PÅ ved feil og AV når kontaktoren er OK |
 | Status-sensorer | [packages/kontaktor_overvaking_status_eksempel.yaml](./packages/kontaktor_overvaking_status_eksempel.yaml) | 2 per tavle, 5 for anlegget | Antall feil og status per tavle (grønn / gul / rød), antall feil totalt, Fellesfeil, Fellesfeil årsak, samlet status og statustekst til hjemsiden |
 | Kontaktor - Fellesfeil varsel | [blueprints/automation/kontaktor_fellesfeil.yaml](./blueprints/automation/kontaktor_fellesfeil.yaml) | 1 robot for anlegget | Varsler straks når en robot er AV eller en annen feil slår inn, samlet påminnelse, «OK igjen» og «Tilbake i normal drift» |
@@ -21,7 +21,7 @@ Versjon: 2026.11.04
 | Dashbord | [dashboards/kontaktor_overvaking_dashbord_eksempel.yaml](./dashboards/kontaktor_overvaking_dashbord_eksempel.yaml) | 4 typer visninger og 1 hjemsideknapp | Oversikt, side og admin-side per tavle, admin info, lang knapp på hjemsiden |
 | Pushover-script | [blueprints/scripts/varsel_pushover.yaml](./blueprints/scripts/varsel_pushover.yaml) | 1 script | Sender varslene. Versjon 2026.08.01 eller nyere |
 
-Funksjonen er beskrevet i [README_kontaktor_overvaking.md](./README_kontaktor_overvaking.md) og [README_kontaktor_fellesfeil.md](./README_kontaktor_fellesfeil.md).
+Funksjonen er beskrevet i [README_kontaktor_styring_overvaking.md](./README_kontaktor_styring_overvaking.md) og [README_kontaktor_fellesfeil.md](./README_kontaktor_fellesfeil.md).
 
 Kjeden er:
 
@@ -74,7 +74,7 @@ Anleggene er i drift og eies av kunder. Går ikke varmtvannet, merker mange det.
 | Per kontaktor: sensor for spoleeffekt | Robot | `sensor.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_kontaktor_effekt` |
 | Per kontaktor: sensor for last | Robot | `sensor.tavle_rs52_rs52_434_002_xi1_vvb_xk1_effekt_kalkulert` |
 | Per kontaktor: vern fra reléet (Shelly: Overcurrent, Overheating, Overvoltage, Overpowering) | Robot | `binary_sensor.<bryter-ID>_overcurrent` |
-| Kontaktorer som står AV med vilje | Sluttkontroll | Disse vil gi «Ikke på»-feil |
+| Kontaktorer som står AV med vilje | Sluttkontroll | Disse vil gi «Feil tilstand»-feil |
 | Pushover-scriptet og versjon | §5 | `script.varsel_pushover_send_melding_webhome` |
 | Bubble Card installert (HACS) | Dashbord | – |
 | Systembilder med temperaturer (picture-elements) | Oversikt | Fra eksisterende dashbord |
@@ -84,7 +84,7 @@ Kontroller også hva lastsensoren faktisk måler. Med én strømtang per kurs i 
 
 ## 4. Finn grensene
 
-Se på historikken for spole og last for hver kontaktor, 3–7 døgn (mer i [README_kontaktor_overvaking.md](./README_kontaktor_overvaking.md) §10.7):
+Se på historikken for spole og last for hver kontaktor, 3–7 døgn (mer i [README_kontaktor_overvaking.md](./README_kontaktor_overvaking.md) §10.7, skrevet for forgjengeren og gjelder fortsatt):
 
 | Verdi | Slik finner du den | Eksempel (vtoppen) |
 |---|---|---|
@@ -112,7 +112,7 @@ Opprettes hjelperne i brukergrensesnittet, lages ID-en av navnet. Endre ID-en et
 
 ### 7.1 Importer blueprintene
 
-- `https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_overvaking.yaml`
+- `https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_styring_overvaking.yaml`
 - `https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_fellesfeil.yaml`
 
 Kontroller versjonsnummeret i beskrivelsen etter import.
@@ -124,7 +124,7 @@ Kontroller versjonsnummeret i beskrivelsen etter import.
 ```yaml
 alias: VVB XK1 (+RS52=434.002-XO01.1) - Robot
 use_blueprint:
-  path: surematu/kontaktor_overvaking.yaml
+  path: surematu/kontaktor_styring_overvaking.yaml
   input:
     output_switch: switch.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1
     notify_prefix: Tappevann
@@ -142,8 +142,9 @@ use_blueprint:
     send_scheduled_reminder: false   # den overordnede roboten (§9) sender samlet påminnelse
 ```
 
-- `expected_state: alltid_pa` for kontaktorer som skal ligge inne hele tiden. `ingen` for kontaktorer som styres av noe annet.
-- `auto_turn_on` står AV som standard. Slå den bare på når det er avtalt.
+- `expected_state: alltid_pa` for kontaktorer som skal ligge inne hele tiden. `ingen` for kontaktorer som styres av noe annet. `folger` sammen med `desired_entity` for kontaktorer som skal følge en entitet.
+- `control_output` (styr utgangen etter ønsket tilstand) står AV som standard. Da overvåker roboten bare. Slå den bare på når det er avtalt.
+- Har kontaktoren ikke egen effektmåler, kan den overvåkes mot tavlas hovedmåler, se [README_kontaktor_styring_overvaking.md](./README_kontaktor_styring_overvaking.md) §5.
 
 **Skru roboten av og på én gang etter at den er lagret.** Da kjører oppstartsjekken, og en feil som allerede står (f.eks. en kontaktor som er AV) blir registrert etter 5 minutter.
 

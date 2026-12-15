@@ -6,7 +6,7 @@ blueprint:
     etterdrift eller manuell kjøring) og skriver resultatet til hjelpere.
 
     Resultatet («Snøsmelt behov») brukes av én eller flere
-    «Snøsmelt - Styr utgang»-automasjoner, én per kontaktor/utgang.
+    «Kontaktor - Styring og overvåking»-automasjoner, én per kontaktor/utgang.
 
     Logikk:
     - Kaldt (laveste temp i «kaldt»-vinduet <= grense): sjekk flere timer frem, lengre etterdrift.
@@ -43,7 +43,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_snosmelt_hent_data.md
 
-    Blueprint versjon: 2026.11.15
+    Blueprint versjon: 2026.12.00
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/snosmelt_hent_data.yaml

@@ -23,7 +23,7 @@ Vaktmester trykker på knappen «Snøsmelt manuell kjøring». Anlegget går i 6
 ## 3. FAQ – Ofte stilte spørsmål
 
 **Slår denne automasjonen på varmekablene?**
-Nei. Den bestemmer bare om det er behov. Selve utgangene styres av «Snøsmelt - Styr utgang» (én per kontaktor).
+Nei. Den bestemmer bare om det er behov. Selve utgangene styres av «Kontaktor - Styring og overvåking» (én robot per kontaktor).
 
 **Hvor ofte hentes været?**
 Én gang i timen (minutt 30), ved omstart av Home Assistant, og med en gang manuell kjøring slås av eller på.
@@ -216,14 +216,14 @@ Blueprintene lager ingen entiteter selv. Statuslamper for kontaktorer, tavler og
 
 | Nivå | Navn | Tilstand | Når |
 |---|---|---|---|
-| Kontaktor | `<bryternavn> Feil` | OK / Problem | Etter 1 minutt når utgangen er på med for lav last, når det er behov uten at utgangen er på, eller når automatikken for kontaktoren («Styr utgang») er av |
+| Kontaktor | `<bryternavn> Feil` | OK / Problem | Etter 1 minutt når utgangen er på med for lav last, når det er behov uten at utgangen er på, eller når automatikken for kontaktoren (roboten) er av |
 | Tavle | Snøsmelt - `<tavle>` Feil | OK / Problem | En av kontaktorene på tavla har feil |
 | Tavle | Snøsmelt - `<tavle>` Status | Av / På / Problem | Problem ved feil, På når minst én kontaktor er inne |
 | Anlegg | Snøsmelt - Fellesfeil | OK / Problem | «Hent data» er skrudd av eller har ikke fullført på over 3 timer, eller en tavle har feil |
 | Anlegg | Snøsmelt - Fellesfeil årsak | Tekst | Hvorfor fellesfeilen er aktiv, eller «Ingen feil» |
 | Anlegg | Snøsmelt - Samlestatus | Av / På / Fellesfeil | Fellesfeil har forrang, ellers følger den «Snøsmelt - Driftsstatus» |
 
-Disse er lamper for dashbordet. Pushover-varsel for den enkelte kontaktor sendes av «Snøsmelt - Styr utgang». Pushover-varsel for fellesfeilen sendes av «Snøsmelt - Hent data» (se §8), som bruker `binary_sensor.snosmelt_fellesfeil` og `sensor.snosmelt_fellesfeil_arsak` hvis de finnes.
+Disse er lamper for dashbordet. Pushover-varsel for den enkelte kontaktor sendes av «Kontaktor - Styring og overvåking». Pushover-varsel for fellesfeilen sendes av «Snøsmelt - Hent data» (se §8), som bruker `binary_sensor.snosmelt_fellesfeil` og `sensor.snosmelt_fellesfeil_arsak` hvis de finnes.
 
 **Visning på startsiden (utdrag)**
 
@@ -329,7 +329,7 @@ template:
 
 | Blueprint | Formål |
 |---|---|
-| `snosmelt_styr_utgang.yaml` | Styrer én utgang ut fra «Snøsmelt behov», og overvåker last og spole |
+| `kontaktor_styring_overvaking.yaml` | Styrer én utgang ut fra «Snøsmelt behov», og overvåker last og spole |
 | `scripts/varsel_pushover.yaml` | Sender Pushover-varslene |
 
 ### 10.4 Beregnede verdier og variabler
