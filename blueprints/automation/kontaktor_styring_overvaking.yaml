@@ -33,7 +33,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_styring_overvaking.md
 
-    Blueprint versjon: 2026.12.01
+    Blueprint versjon: 2026.12.02
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_styring_overvaking.yaml
@@ -200,7 +200,11 @@ blueprint:
 
         coil_delay_min:
           name: Spole – forsinkelse før feil (minutter)
-          description: 2 minutter passer for både snøsmelt, bereder og utelys.
+          description: >
+            2 minutter passer for både snøsmelt, bereder og utelys. Gjelder også
+            påminnelsen på faste ukedager: lav spoleeffekt tas bare med når den har
+            ligget under grensen i hele forsinkelsen. Korte fall i målingen gir derfor
+            verken feil eller påminnelse.
           default: 2
           selector:
             number:
@@ -1145,7 +1149,7 @@ actions:
       monitor_table: >-
         {{ [
           {'sjekk': 'Feil tilstand', 'i_bruk': has_state_check, 'malt': 'kontaktor ' ~ switch_state_text, 'grense': 'PÅ' if should_be_on else ('AV' if should_be_off else '–'), 'feil_na': fault_now_not_on or fault_now_not_off},
-          {'sjekk': 'Spole', 'i_bruk': has_coil, 'malt': coil_value, 'grense': 'minst ' ~ coil_limit, 'feil_na': fault_now_coil_low},
+          {'sjekk': 'Spole', 'i_bruk': has_coil, 'malt': coil_value, 'grense': 'minst ' ~ coil_limit ~ ' (i ' ~ io_coil_delay_min ~ ' min)', 'feil_na': fault_now_coil_low},
           {'sjekk': 'Ingen last', 'i_bruk': has_power, 'malt': power_value, 'grense': 'minst ' ~ no_load_limit ~ ' (i ' ~ io_no_load_delay_min ~ ' min)', 'feil_na': fault_now_no_load},
           {'sjekk': 'Ikke full last', 'i_bruk': has_not_full, 'malt': power_value, 'grense': 'minst ' ~ not_full_limit ~ ' en gang per ' ~ io_not_full_hours ~ ' t', 'feil_na': fault_now_not_full},
           {'sjekk': 'Henger inne', 'i_bruk': has_power, 'malt': power_value, 'grense': 'maks ' ~ stuck_limit ~ ' når av', 'feil_na': fault_now_stuck},
@@ -1177,6 +1181,30 @@ actions:
       latch_was_on: "{{ (io_fault_latch is string and (io_fault_latch | trim) != '') and is_state(io_fault_latch, 'on') }}"
       can_notify: "{{ (pushover_destination | string | trim) != '' }}"
 
+  # Planlagt sjekk: spolemålingen kan falle til 0 i noen sekunder selv om kontaktoren
+  # ligger inne (sett på Shelly-reléer med lav spoleeffekt, ca. 1 W). Påminnelsen tar
+  # derfor bare med lav spoleeffekt når den står i hele forsinkelsen, slik
+  # overvåkingen gjør. Varselet om spolen sendes uansett om lasten er OK.
+  - alias: Steg 13-B – Planlagt sjekk – står lav spoleeffekt i hele forsinkelsen (går rett videre når den ikke trengs)
+    wait_template: >-
+      {% if not (trigger_id == 'scheduled_check' and fault_now_coil_low) %}
+        true
+      {% else %}
+        {{ not (is_state(io_switch, 'on')
+                and (states(io_coil) | float(-1)) >= 0
+                and (states(io_coil) | float(0)) < (coil_limit | float(0))) }}
+      {% endif %}
+    timeout:
+      minutes: "{{ io_coil_delay_min | int(2) }}"
+    continue_on_timeout: true
+
+  - alias: Steg 13-C – Planlagt sjekk – resultat for spolen
+    variables:
+      scheduled_coil_waited: "{{ trigger_id == 'scheduled_check' and fault_now_coil_low }}"
+      scheduled_coil_confirmed: "{{ scheduled_coil_waited and wait is defined and wait is not none and not wait.completed }}"
+      coil_low_for_lines: "{{ scheduled_coil_confirmed if trigger_id == 'scheduled_check' else fault_now_coil_low }}"
+      coil_value_for_lines: "{{ (states(io_coil) | float(-1) | round(1)) if scheduled_coil_confirmed else coil_value }}"
+
   - alias: Steg 14 – Feiltekster for feilene som står nå (brukes av planlagt sjekk og manuell kjøring)
     variables:
       fault_now_lines: >-
@@ -1185,7 +1213,7 @@ actions:
         {% if fault_now_not_off %}{% set ns.l = ns.l + ['Kontaktoren skal være AV, men er PÅ.'] %}{% endif %}
         {% if fault_now_main_low %}{% set ns.l = ns.l + ['Hovedmåleren viser ' ~ main_value ~ ', under kontaktorens egen last (grense ' ~ main_limit ~ ').'] %}{% endif %}
         {% if fault_now_step %}{% set ns.l = ns.l + [main_fail_count ~ ' koblinger på rad uten sprang på hovedmåleren.'] %}{% endif %}
-        {% if fault_now_coil_low %}{% set ns.l = ns.l + ['Lav spoleeffekt: ' ~ coil_value ~ ' (grense ' ~ coil_limit ~ ').'] %}{% endif %}
+        {% if coil_low_for_lines %}{% set ns.l = ns.l + ['Lav spoleeffekt: ' ~ coil_value_for_lines ~ ' (grense ' ~ coil_limit ~ ')' ~ ((', under grensen i ' ~ io_coil_delay_min ~ ' min.') if scheduled_coil_confirmed else '.')] %}{% endif %}
         {% if fault_now_no_load %}{% set ns.l = ns.l + ['Ingen last nå: ' ~ power_value ~ ' (grense ' ~ no_load_limit ~ ').'] %}{% endif %}
         {% if fault_now_stuck %}{% set ns.l = ns.l + ['Kontaktoren er AV, men det måles last: ' ~ power_value ~ '.'] %}{% endif %}
         {% if fault_now_protection %}{% set ns.l = ns.l + ['Vern: ' ~ (protection_on | join(', ')) ~ '.'] %}{% endif %}
