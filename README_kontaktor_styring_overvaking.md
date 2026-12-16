@@ -70,6 +70,8 @@ Forslag til verdier per bruk. Tom rute = bruk standard.
 | Tilfeldig tillegg – maks | 0 s | – | 30 | 0 | – |
 | Spole – laveste godkjente andel | 30 % | | | | |
 | Spole – forsinkelse før feil | 2 min | | | | |
+
+> Spoleforsinkelsen gjelder også påminnelsen på faste ukedager. Lav spoleeffekt tas bare med når den har ligget under grensen i hele forsinkelsen.
 | Ingen last – grense | 10 % | 10 | 70 | – | 50 |
 | Ingen last – forsinkelse før feil | 60 min | 60 eller mer | 2 | – | 60 |
 | Ikke full last – grense | 80 % | 80 | 0 (av) | – | 0 (av) |
@@ -154,7 +156,7 @@ Feil meldes når telleren når «antall på rad før feil».
 ## 8. Varsling
 
 - **Feil:** `🔔 <anlegg> feil - <navn>` med målt verdi og hva som bør sjekkes.
-- **Påminnelse:** `🔔 <anlegg> feil (påminnelse) - <navn>` på faste ukedager så lenge feilen står.
+- **Påminnelse:** `🔔 <anlegg> feil (påminnelse) - <navn>` på faste ukedager så lenge feilen står. Lav spoleeffekt kommer bare med når den har stått i hele spoleforsinkelsen. Er spolen lav i et øyeblikk, venter sjekken på at den blir normal igjen. Spolen varsles også når lasten er OK, så en feil kan gi både spolevarsel og lastvarsel.
 - **OK igjen:** `✅ <anlegg> OK igjen - <navn>` (krever «Feil-hjelper»).
 - **Manuell kjøring:** `🔌 <anlegg> - Kontaktor (manuell kjøring)` med status og måleverdier.
 
@@ -241,6 +243,7 @@ use_blueprint:
 | 9–10 | `should_be_on`, `should_be_off`, `fault_now_*` | Ønsket tilstand og hvilke feil som står nå |
 | 11 | `monitor_table` | Én rad per sjekk: målt verdi mot grense |
 | 12 | `main_blocks_ok`, `ok_now` | Om kontaktoren er bekreftet OK |
+| 13-B–13-C | `scheduled_coil_waited`, `scheduled_coil_confirmed`, `coil_low_for_lines`, `coil_value_for_lines` | Planlagt sjekk: om lav spoleeffekt ble fulgt i hele forsinkelsen, og om den skal med i påminnelsen |
 | 17-B | `fault_still_stands` | Om feilen fortsatt gjelder når en kjøring som sto i kø kommer til |
 
 ### 10.5 Feilhåndtering
@@ -254,6 +257,7 @@ use_blueprint:
 | Ønsket tilstand pulser raskere enn forsinkelsene | Ingen feil meldes i pulsene |
 | Annet forbruk endrer seg samtidig med koblingen | Sprangkontrollen blir «uklar». Feil krever flere koblinger på rad |
 | Feil står allerede når Home Assistant starter | Fanges av oppstartsjekken (feil tilstand, spole, henger inne, vern) |
+| Spolemålingen faller til 0 i noen sekunder (Shelly-relé med ca. 1 W spole) | Ingen feil og ingen påminnelse. Planlagt sjekk venter til spolen er normal igjen, eller i hele spoleforsinkelsen. Sett 16.12.2026 på VToppen (RS60 K1–K3, RS52 Q11) |
 
 ### 10.6 Varsling og debug info
 
@@ -265,6 +269,7 @@ Ingen egne debug-varsler. Feilsøking gjøres i sporloggen (Trace). Blueprintet 
 | Hvorfor ble utgangen koblet, eller ikke rørt? | 7 | `decision_text` |
 | Hva viste hovedmåleren før og etter kobling? | 8-D13 | `step_table` |
 | Hva var målt, og hva var grensen? | 11 | `monitor_table` |
+| Hvorfor kom spolen med (eller ikke) i påminnelsen? | 13-C | `scheduled_coil_confirmed` |
 
 ### 10.7 Forskjeller fra de to forgjengerne
 
