@@ -41,8 +41,11 @@ blueprint:
       - state_attr(entity, 'last_seen') hvis finnes
       - entity_id med "last_seen" i navnet (og parsbar timestamp i state)
       - Fallback: entity.last_changed for sensor/binary_sensor
+      - Fallback: entity.last_reported for sensor/binary_sensor som har en gyldig verdi.
+        Fanger enheter som svarer jevnlig uten at verdien endrer seg (f.eks. en klokke).
+        Brukes ikke når entiteten er unavailable/unknown, så døde enheter blir ikke skjult
 
-    Blueprint versjon: 2026.11.01
+    Blueprint versjon: 2026.12.00
   domain: automation
   author: WebHome
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/varsel_enhet.yaml
@@ -149,7 +152,7 @@ blueprint:
             number:
               min: 4
               max: 24
-              step: 4
+              step: 1
               unit_of_measurement: "h"
               mode: slider
 
@@ -285,9 +288,17 @@ action:
       max_age_label: "{{ max_age | int(72) | string ~ 'h' }}"
 
       # Del 3 – raskt signal: terskel i sekunder og label; intervall = terskel + 4t (1 sjekk-syklus)
-      threshold_seconds: "{{ last_seen_threshold | int(4) * 3600 }}"
+      # Automasjoner laget før juli 2026 har terskelen lagret som varighet (hours/minutes/seconds) i stedet for et tall
+      last_seen_threshold_hours: >-
+        {%- if last_seen_threshold is mapping -%}
+          {%- set h = (last_seen_threshold.days | default(0) | int(0)) * 24 + (last_seen_threshold.hours | default(0) | int(0)) -%}
+          {{ [h, 4] | max }}
+        {%- else -%}
+          {{ last_seen_threshold | int(4) }}
+        {%- endif -%}
+      threshold_seconds: "{{ last_seen_threshold_hours | int(4) * 3600 }}"
       interval_seconds: "{{ threshold_seconds | int(0) + 14400 }}"  # 14400s = 4h = one time_pattern trigger cycle → each device reported at most once
-      threshold_label: "{{ last_seen_threshold | int(4) | string ~ 'h' }}"
+      threshold_label: "{{ last_seen_threshold_hours | int(4) | string ~ 'h' }}"
 
       trigger_id_raw: "{{ trigger.id if trigger is defined and trigger.id is defined else '' }}"
       run_started_by_user: >-
@@ -764,6 +775,15 @@ action:
                       {%- set w.ts = t_upd -%}
                       {%- set w.ent = ent -%}
                       {%- set w.src = 'meta:last_changed' -%}
+                    {%- endif -%}
+                    {#- last_reported = sist integrasjonen skrev en verdi, også når verdien var den samme. Ikke for unavailable/unknown, ellers skjules døde enheter. -#}
+                    {%- if st_obj.state not in ['unavailable', 'unknown'] -%}
+                      {%- set t_rep = as_timestamp(st_obj.last_reported, default=0) | float(0) -%}
+                      {%- if t_rep > w.ts -%}
+                        {%- set w.ts = t_rep -%}
+                        {%- set w.ent = ent -%}
+                        {%- set w.src = 'meta:last_reported' -%}
+                      {%- endif -%}
                     {%- endif -%}
                   {%- endif -%}
                   {%- set ls = state_attr(ent,'last_seen') -%}
