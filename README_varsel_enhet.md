@@ -28,6 +28,9 @@ Ja, du kan legge til enheter eller devices i ignore-listene. De vil da utelates 
 **Sender den varsel selv om alt er OK?**
 Nei, ved planlagt sjekk sendes kun varsel hvis det faktisk er noe å rapportere (lavt batteri, mistet signal, Uptime-avvik).
 
+**Får jeg varsel om en enhet som virker, men der verdien aldri endrer seg?**
+Nei. En enhet som svarer jevnlig regnes som sett, også når verdien er den samme hver gang (f.eks. en klokke ingen har rørt på noen timer). Enheter som står som «Utilgjengelig» eller «Ukjent» regnes ikke som sett.
+
 **Hva er «kritisk Uptime-sensor»?**
 Sensorer du velger som kritiske vil trigge umiddelbart varsel – uten å vente på planlagt kjøretid.
 
@@ -72,7 +75,7 @@ Sensorer du velger som kritiske vil trigge umiddelbart varsel – uten å vente 
 
 | Innstilling | Standard | Forklaring |
 |---|---:|---|
-| Nedre grense – min. tid siden sist signal (timer) | 4 | Fanger opp enheter som nettopp passerte terskelen |
+| Nedre grense – min. tid siden sist signal (timer) | 4 | Fanger opp enheter som nettopp passerte terskelen. Kan settes fra 4 til 24 timer i steg på 1 time |
 
 **Del 4 – Uptime Kuma:**
 
@@ -139,10 +142,15 @@ Varsling er aktiv som standard (pushover destination er satt til `pushover`).
 
 ### 9.1 Prioritering av «sist sett»-data
 
-For å fastslå når en enhet sist rapporterte brukes (i prioritert rekkefølge):
+For å fastslå når en enhet sist rapporterte brukes det **nyeste** tidspunktet av:
 1. Attributtet `last_seen` på entiteten
 2. Egne `last_seen`-entiteter med parsbar timestamp
-3. `last_changed` for sensor/binary_sensor som fallback
+3. `last_changed` for sensor/binary_sensor (når verdien sist endret seg)
+4. `last_reported` for sensor/binary_sensor (når integrasjonen sist skrev en verdi, også når den var uendret)
+
+`last_reported` brukes bare når entiteten har en gyldig verdi. Er den `unavailable` eller `unknown`, hoppes den over, slik at døde enheter ikke blir skjult.
+
+**Verdt å vite:** Noen integrasjoner fortsetter å skrive siste kjente verdi selv om enheten er borte. Slike enheter kan da se levende ut. Sammenlign listen over enheter før og etter når blueprinten tas i bruk på et nytt anlegg.
 
 ## 10. Avansert
 
@@ -189,6 +197,8 @@ Ingen YAML-eksempler for denne automasjonen.
 | `fast_list_raw` | Rå liste over enheter med nylig mistet signal |
 | `low_list_percent_clean` | Renset liste med lavt batteriprosent |
 | Uptime-statuslinjer | Formaterte linjer per Uptime Kuma-sensor |
+| `last_seen_threshold_hours` | Nedre grense i hele timer. Automasjoner laget før juli 2026 har grensen lagret som varighet (`hours`/`minutes`/`seconds`). Den leses nå riktig, minst 4 timer |
+| `device_activity_index` | Per enhet: hvilken entitet som sist ga livstegn (`winner_entity`), og hvordan (`winner_source`, f.eks. `meta:last_reported`) |
 
 ### 10.5 Feilhåndtering
 
