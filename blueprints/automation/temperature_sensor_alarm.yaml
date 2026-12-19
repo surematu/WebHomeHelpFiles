@@ -4,13 +4,17 @@ blueprint:
     Sender varsel når en temperatursensor:
       - er over grense 1 i 15 minutter
       - er over grense 2 i 60 minutter
-      - er «ukjent» i 15 minutter
+      - er «ukjent» eller «utilgjengelig» i 15 minutter
 
     Påminnelse (valgfri): onsdager kl. 09:00, samme regel som for snøsmelt, tappevann, utelys og enheter.
     Sendes bare når feilen fortsatt står og har stått i 72 timer eller mer. Krever en dato og klokke-hjelper
     (input_datetime) som «Feil siden». Uten den varsles det én gang, som før.
 
-    Blueprint versjon: 2026.12.00
+    Sikkerhetsnett (når «Feil siden» er valgt): hvert kvarter sjekkes det om det står en feil som ikke er
+    varslet. Det fanger opp at det alt var for varmt, eller at sensoren alt var borte, da Home Assistant
+    startet (f.eks. etter strømbrudd).
+
+    Blueprint versjon: 2026.12.01
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/temperature_sensor_alarm.yaml
   author: WebHome
@@ -139,8 +143,19 @@ blueprint:
               unit_of_measurement: h
               mode: box
 
-mode: queued
-max: 5
+# Parallell, fordi sikkerhetsnettet venter i 15 eller 60 minutter. Andre varsler skal ikke vente på det.
+mode: parallel
+max: 10
+max_exceeded: silent
+
+trace:
+  stored_traces: 10
+
+trigger_variables:
+  net_sensor: !input temp_sensor
+  net_since: !input fault_since
+  net_limit_1: !input alarm_1_threshold
+  net_limit_2: !input alarm_2_threshold
 
 triggers:
   - trigger: numeric_state
@@ -159,7 +174,9 @@ triggers:
 
   - trigger: state
     entity_id: !input temp_sensor
-    to: "unknown"
+    to:
+      - "unknown"
+      - "unavailable"
     for:
       minutes: 15
     id: unknown
@@ -184,6 +201,25 @@ triggers:
     weekday: !input reminder_weekdays
     id: reminder
 
+  # Sikkerhetsnett, hvert kvarter. Utløses bare når temperaturen og «Feil siden» ikke stemmer overens:
+  # en feil som ikke er husket (= ikke varslet), eller en husket feil som er over.
+  # Alarmene over utløses bare når grensen krysses, og ikke når det alt er for varmt idet HA starter.
+  - trigger: template
+    value_template: >-
+      {%- set in_use = net_since is string and net_since != '' and states[net_since] is not none -%}
+      {%- if now().minute % 15 == 10 and in_use -%}
+        {%- set t = states(net_sensor) -%}
+        {%- set remembered = as_timestamp(states(net_since), default=0) | float(0) > 978307200 -%}
+        {%- set lost = t in ['unknown', 'unavailable'] -%}
+        {%- set over_1 = is_number(t) and t | float(0) > net_limit_1 | float(0) -%}
+        {%- set over_2 = is_number(t) and t | float(0) > net_limit_2 | float(0) -%}
+        {{ (not remembered and (lost or over_1 or (over_2 and now().minute == 10)))
+           or (remembered and is_number(t) and not over_1 and not over_2) }}
+      {%- else -%}
+        false
+      {%- endif -%}
+    id: net
+
 actions:
   - alias: Steg 1 – Innstillinger
     variables:
@@ -206,6 +242,37 @@ actions:
       reminder_min_age_h: !input reminder_min_age_h
       trigger_id: "{{ trigger.id if trigger is defined and trigger.id is defined else '' }}"
 
+  # Sikkerhetsnettet venter like lenge som de vanlige alarmene. Det halve minuttet ekstra gjør at den vanlige kommer først.
+  - alias: Steg 1B – Sikkerhetsnett – holder det seg?
+    if:
+      - condition: template
+        value_template: "{{ trigger_id == 'net' }}"
+    then:
+      - variables:
+          net_temp: "{{ states(temp_sensor_id) }}"
+          net_kind: >-
+            {% if net_temp in ['unknown', 'unavailable'] %}unknown
+            {% elif (net_temp | float(0)) > (alarm_1_threshold | float(0)) %}alarm_1
+            {% elif (net_temp | float(0)) > (alarm_2_threshold | float(0)) %}alarm_2
+            {% else %}ok{% endif %}
+      - wait_template: >-
+          {% set t = states(temp_sensor_id) %}
+          {% set v = t | float(0) %}
+          {% set l1 = alarm_1_threshold | float(0) %}
+          {% set l2 = alarm_2_threshold | float(0) %}
+          {{ (net_kind == 'unknown' and is_number(t))
+             or (net_kind != 'unknown' and not is_number(t))
+             or (net_kind == 'alarm_1' and v <= l1)
+             or (net_kind == 'alarm_2' and v <= l2)
+             or (net_kind == 'ok' and (v > l1 or v > l2)) }}
+        timeout: "{{ '01:00:30' if net_kind == 'alarm_2' else '00:15:30' }}"
+        continue_on_timeout: true
+      - if:
+          - condition: template
+            value_template: "{{ wait.completed }}"
+        then:
+          - stop: Det holdt seg ikke. Ingenting å varsle.
+
   - alias: Steg 2 – Hva er temperaturen nå?
     variables:
       temp_now: "{{ states(temp_sensor_id) }}"
@@ -219,16 +286,25 @@ actions:
     variables:
       memory_in_use: "{{ fault_since is string and fault_since != '' and states[fault_since] is not none }}"
       since_ts: "{{ as_timestamp(states(fault_since), default=0) | float(0) if memory_in_use else 0 }}"
-      is_alarm: "{{ trigger_id in ['alarm_1', 'alarm_2', 'unknown'] }}"
       has_since: "{{ (since_ts | float(0)) > 978307200 }}"
-      delay_min: "{{ 60 if trigger_id == 'alarm_2' else 15 }}"
+      # Hvilket varsel? Sikkerhetsnettet varsler bare en feil som ikke er husket fra før.
+      alarm_kind: >-
+        {% if trigger_id in ['alarm_1', 'alarm_2', 'unknown'] %}{{ trigger_id }}
+        {% elif trigger_id == 'net' and fault_now and not has_since %}{{ 'unknown' if is_unknown else ('alarm_1' if over_1 else 'alarm_2') }}
+        {% endif %}
+      # Skifter en borte sensor mellom «ukjent» og «utilgjengelig», er det samme feil
+      same_fault: >-
+        {{ trigger_id == 'unknown' and has_since and trigger.from_state is defined and trigger.from_state is not none
+           and trigger.from_state.state in ['unknown', 'unavailable'] }}
+      is_alarm: "{{ (alarm_kind | trim) != '' and not same_fault }}"
+      delay_min: "{{ 60 if (alarm_kind | trim) == 'alarm_2' else 15 }}"
       fault_ts: "{{ since_ts | float(0) if has_since else (as_timestamp(now()) - (delay_min | int(0)) * 60) | round(0) }}"
       age_h: "{{ ((as_timestamp(now()) - (fault_ts | float(0))) / 3600) | round(2) }}"
 
   - alias: Steg 4 – Ikke lenger feil – nullstill «Feil siden»
     if:
       - condition: template
-        value_template: "{{ trigger_id == 'ok' or (trigger_id == 'reminder' and not fault_now) }}"
+        value_template: "{{ trigger_id == 'ok' or (trigger_id in ['reminder', 'net'] and not fault_now) }}"
     then:
       - if:
           - condition: template
@@ -240,6 +316,13 @@ actions:
             data:
               datetime: "2000-01-01 00:00:00"
       - stop: Temperaturen er i orden
+
+  - alias: Steg 4B – Feilen er varslet fra før
+    if:
+      - condition: template
+        value_template: "{{ not is_alarm and trigger_id != 'reminder' }}"
+    then:
+      - stop: Feilen er varslet fra før
 
   - alias: Steg 5 – Ny feil – husk når den begynte
     if:
@@ -277,12 +360,12 @@ actions:
   - alias: Steg 7 – Tekst
     variables:
       alarm_text: >
-        {% if trigger_id == 'alarm_1' %}
+        {% if (alarm_kind | trim) == 'alarm_1' %}
           Temp over {{ alarm_1_threshold }} °C for 15m.
-        {% elif trigger_id == 'alarm_2' %}
+        {% elif (alarm_kind | trim) == 'alarm_2' %}
           Temp over {{ alarm_2_threshold }} °C for 60m.
-        {% elif trigger_id == 'unknown' %}
-          Temp ukjent for 15m.
+        {% elif (alarm_kind | trim) == 'unknown' %}
+          Sensoren har ikke svart på 15 minutter, så temperaturen er ukjent.
         {% endif %}
       reminder_text: >-
         {%- set h = age_h | float(0) | int -%}
