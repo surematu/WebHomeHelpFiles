@@ -40,12 +40,14 @@ blueprint:
     Slik finner vi "sist sett" (signal-sjekkene):
       - state_attr(entity, 'last_seen') hvis finnes
       - entity_id med "last_seen" i navnet (og parsbar timestamp i state)
+      - Har enheten en gyldig "last_seen", brukes bare den. Når HA setter en enhet som
+        unavailable, teller det da ikke som et nytt livstegn
       - Fallback: entity.last_changed for sensor/binary_sensor
       - Fallback: entity.last_reported for sensor/binary_sensor som har en gyldig verdi.
         Fanger enheter som svarer jevnlig uten at verdien endrer seg (f.eks. en klokke).
         Brukes ikke når entiteten er unavailable/unknown, så døde enheter blir ikke skjult
 
-    Blueprint versjon: 2026.12.00
+    Blueprint versjon: 2026.12.01
   domain: automation
   author: WebHome
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/varsel_enhet.yaml
@@ -766,6 +768,7 @@ action:
 
             {%- for did in ns.seen -%}
               {%- set w = namespace(ts=0, ent='', src='') -%}
+              {%- set seen_w = namespace(ts=0, ent='', src='') -%}
               {%- for ent in device_entities(did) -%}
                 {%- set st_obj = states[ent] -%}
                 {%- if st_obj is not none -%}
@@ -786,25 +789,33 @@ action:
                       {%- endif -%}
                     {%- endif -%}
                   {%- endif -%}
+                  {#- last_seen samles for seg. Entitetens egen last_changed tas med, slik at tiden ikke regnes fra før HA startet. -#}
+                  {%- set ent_changed = (as_timestamp(st_obj.last_changed, default=0) | float(0)) if st_obj.state not in ['unavailable', 'unknown'] else 0 -%}
                   {%- set ls = state_attr(ent,'last_seen') -%}
                   {%- if ls is not none -%}
                     {%- set t_ls = as_timestamp(ls, default=0) | float(0) -%}
-                    {%- if t_ls > w.ts -%}
-                      {%- set w.ts = t_ls -%}
-                      {%- set w.ent = ent -%}
-                      {%- set w.src = 'attr:last_seen' -%}
+                    {%- if t_ls > 0 and ([t_ls, ent_changed] | max) > seen_w.ts -%}
+                      {%- set seen_w.ts = [t_ls, ent_changed] | max -%}
+                      {%- set seen_w.ent = ent -%}
+                      {%- set seen_w.src = 'attr:last_seen' -%}
                     {%- endif -%}
                   {%- endif -%}
                   {%- if 'last_seen' in (ent | lower) -%}
                     {%- set t2 = as_timestamp(states(ent), default=0) | float(0) -%}
-                    {%- if t2 > w.ts -%}
-                      {%- set w.ts = t2 -%}
-                      {%- set w.ent = ent -%}
-                      {%- set w.src = 'state:last_seen_entity' -%}
+                    {%- if t2 > 0 and ([t2, ent_changed] | max) > seen_w.ts -%}
+                      {%- set seen_w.ts = [t2, ent_changed] | max -%}
+                      {%- set seen_w.ent = ent -%}
+                      {%- set seen_w.src = 'state:last_seen_entity' -%}
                     {%- endif -%}
                   {%- endif -%}
                 {%- endif -%}
               {%- endfor -%}
+              {#- Gyldig last_seen går foran alt annet. Ellers ville overgangen til unavailable nullstilt tiden. -#}
+              {%- if seen_w.ts > 0 -%}
+                {%- set w.ts = seen_w.ts -%}
+                {%- set w.ent = seen_w.ent -%}
+                {%- set w.src = seen_w.src -%}
+              {%- endif -%}
               {%- set age_s = (as_timestamp(now()) - w.ts) | int(0) -%}
               {%- set ns.idx = dict(ns.idx, **{
                 did: {
