@@ -5,7 +5,7 @@ blueprint:
     Basert på eksisterende automasjonslogikk, som script blueprint med runtime fields ved script-kall.
 
     Blueprint versjon:
-    2026.08.01
+    2026.12.00
   domain: script
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/scripts/varsel_pushover.yaml
   input:
@@ -97,27 +97,38 @@ sequence:
       call_url: "{{ url | default('', true) }}"
       call_url_title: "{{ url_title | default('', true) }}"
 
-      pushover_ttl_seconds: "{{ call_ttl_seconds | int }}"
-      ttl_sufix: >
-        {% set s = pushover_ttl_seconds | int %}
-        {% if s >= 86400 %}
-          {% set n = (s / 86400) | round(0, 'floor') | int %}
-          (forsvinner om {{ n }} {{ 'dag' if n == 1 else 'dager' }})
-        {% elif s >= 3600 %}
-          {% set n = (s / 3600) | round(0, 'floor') | int %}
-          (forsvinner om {{ n }} {{ 'time' if n == 1 else 'timer' }})
-        {% elif s >= 60 %}
-          {% set n = (s / 60) | round(0, 'floor') | int %}
-          (forsvinner om {{ n }} {{ 'minutt' if n == 1 else 'minutter' }})
+      # Levetiden rundes opp til hele timer (hele minutter under én time). Det samme tallet
+      # sendes til Pushover og skrives i teksten nederst i meldingen. WebHome-portalen leser
+      # levetiden fra teksten, så Pushover, teksten og portalen sier alltid det samme.
+      pushover_ttl_seconds: >
+        {% set s = call_ttl_seconds | int(0) %}
+        {% if s <= 0 %}
+          0
+        {% elif s > 3540 %}
+          {{ ((s / 3600) | round(0, 'ceil') | int) * 3600 }}
         {% else %}
-          (forsvinner om {{ s }} sekunder)
+          {{ ((s / 60) | round(0, 'ceil') | int) * 60 }}
+        {% endif %}
+      # Tom for nødvarsel (prioritet 2), for der ser Pushover bort fra levetiden.
+      ttl_sufix: >
+        {% set s = pushover_ttl_seconds | int(0) %}
+        {% if s <= 0 or (call_priority | int(0)) == 2 %}
+        {% elif s % 86400 == 0 %}
+          {% set n = s // 86400 %}
+          (forsvinner om {{ n }} {{ 'dag' if n == 1 else 'dager' }})
+        {% elif s % 3600 == 0 %}
+          {% set n = s // 3600 %}
+          (forsvinner om {{ n }} {{ 'time' if n == 1 else 'timer' }})
+        {% else %}
+          {% set n = s // 60 %}
+          (forsvinner om {{ n }} {{ 'minutt' if n == 1 else 'minutter' }})
         {% endif %}
 
       pushover_title: >
         {{ (name | default('LiBe', true)) ~ ' - ' ~ (call_title | default('DefaultTitle', true)) }}
 
       pushover_message: >
-        {{ (call_message | default('DefaultMessage', true)) ~ '\n\n' ~ ttl_sufix }}
+        {{ (call_message | default('DefaultMessage', true)) ~ (('\n\n' ~ ttl_sufix) if (ttl_sufix | default('', true) | trim) != '' else '') }}
 
       pushover_destination: "{{ call_destination | default('pushover', true) | lower }}"
       pushover_priority: "{{ call_priority | default(0) | int }}"

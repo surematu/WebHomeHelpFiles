@@ -25,7 +25,10 @@ Destination avgjør hvilken mottakergruppe i Pushover som får varselet. Standar
 Ja, du kan kalle scriptet manuelt fra Home Assistant med ønsket tittel og melding. Men det er primært ment brukt av andre automasjoner.
 
 **Hva betyr TTL?**
-TTL (Time To Live) er levetiden for et varsel i timer. Etter denne tiden fjernes varselet fra Pushover-appen automatisk dersom det ikke er lest. Scriptet regner om fra timer til sekunder internt.
+TTL (Time To Live) er levetiden for et varsel i timer. Etter denne tiden fjernes varselet fra Pushover-appen automatisk. Scriptet regner om fra timer til sekunder internt.
+
+**Stemmer «(forsvinner om …)» nederst i meldingen med Pushover?**
+Ja. Levetiden rundes opp til hele timer, og det samme tallet sendes til Pushover og skrives i teksten. WebHome-portalen leser levetiden fra teksten, fordi Pushover ikke sender den videre til den som mottar. På iPhone kan varselet likevel bli liggende i Varslingssenteret til det kommer et nytt.
 
 ## 4. Hva slags info trengs
 
@@ -60,7 +63,7 @@ TTL (Time To Live) er levetiden for et varsel i timer. Etter denne tiden fjernes
 Scriptet bygger en komplett Pushover-melding og sender den:
 
 1. **Tittel:** Bygges som `<name> - <tittel>` (f.eks. «WebHome - KWh-grense»)
-2. **TTL-suffiks:** Levetiden (i timer) omregnes internt til sekunder, deretter formateres til lesbar tekst (sekunder/minutter/timer/dager) og legges til meldingen automatisk
+2. **TTL-suffiks:** Levetiden rundes opp til hele timer (hele minutter under én time). Tallet sendes til Pushover, og den samme levetiden skrives nederst i meldingen: «(forsvinner om 2 dager)», «(forsvinner om 47 timer)» eller «(forsvinner om 30 minutter)». Dager brukes bare når det går opp i hele dager. Nødvarsel (prioritet 2) får ingen slik tekst, for der ser Pushover bort fra levetiden
 3. **URL/URL-title:** Brukes slik det er sendt inn. Hvis ikke sendt, brukes en fallback basert på `name`
 4. **Routing:** `destination == pushover_diverse` → sender til `notify.pushover_diverse`, ellers → `notify.pushover`
 5. **Parallell kjøring:** Scriptet kan kjøre opptil 10 samtidige instanser
@@ -102,7 +105,8 @@ Alle automasjoner i WebHome-oppsettet bruker dette scriptet for utsending av Pus
 | call_ttl_hours_raw | Input TTL i timer (`ttl_hours`), brukes med prioritet |
 | call_ttl_seconds_legacy | Input TTL i sekunder (`ttl`, deprecated), brukes kun hvis `ttl_hours` ikke er satt |
 | call_ttl_seconds | TTL omregnet til sekunder (fra timer × 3600, eller direkte fra sekunder) |
-| TTL-suffiks | Levetid omregnet til lesbar tekst (sek/min/timer/dager) |
+| pushover_ttl_seconds | Levetiden rundet opp til hele timer eller minutter. Dette tallet sendes til Pushover |
+| ttl_sufix | Den samme levetiden som tekst (min/timer/dager). Formen «forsvinner om N dager/timer/minutter» må ikke endres uten at varselvakt i WebHome-portalen endres samtidig |
 
 ### 10.5 Feilhåndtering
 

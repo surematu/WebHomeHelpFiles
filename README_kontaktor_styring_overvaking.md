@@ -31,6 +31,9 @@ Som 2.2, men med tavlas hovedmåler. Automasjonen venter 150 sekunder, leser hov
 **Styrer den kontaktoren?**
 Bare hvis «Styr utgangen etter ønsket tilstand» er slått på. Standard er at den bare overvåker.
 
+**Ønsket tilstand er «Alltid PÅ», og roboten er på. Hvorfor slås ikke kontaktoren på?**
+«Ønsket tilstand» sier bare hva som er riktig. Er «Styr utgangen etter ønsket tilstand» av, melder roboten feil, men rører ikke kontaktoren. Slå på «Styr utgangen», så slås den på når roboten skrus på, ved sjekken hvert 15. minutt, og når den har stått av i 5 minutter. Skal den stå av, må roboten skrus av først.
+
 **Kobler den kontaktoren ut og inn for å teste den?**
 Nei. Den måler bare ved koblinger som skjer uansett.
 
@@ -74,7 +77,7 @@ Forslag til verdier per bruk. Tom rute = bruk standard.
 |---|---:|---|---|---|---|
 | Ønsket tilstand | Alltid PÅ | Alltid PÅ | Følger en entitet | Følger en entitet | Ingen fast tilstand |
 | Ønsket tilstand – entitet | tom | – | Snøsmelt behov | Snøsmelt behov | – |
-| Styr utgangen etter ønsket tilstand | av | av | på | på | av |
+| Styr utgangen etter ønsket tilstand | av | av (bare overvåke) eller på (slås på igjen av seg selv) | på | på | av |
 | Ventetid før innkobling | 0 s | – | 0 | 150 | – |
 | Tilfeldig tillegg – maks | 0 s | – | 30 | 0 | – |
 | Spole – laveste godkjente andel | 30 % | | | | |
@@ -340,7 +343,11 @@ Testet 15.12.2026 i Home Assistant med prøve-entiteter (prøvebryter, prøve-ho
 
 Ikke testet: oppstartsjekken med «Følger en entitet», «feil tilstand» over 5 minutter, retting etter manuell betjening, og ventetid før innkobling på et anlegg i drift.
 
-### 10.9 Endret i 2026.12.04 (19.12.2026)
+### 10.9 Endret i 2026.12.05 (19.12.2026)
+
+- Bare tekst: valget «Alltid PÅ» sier nå at roboten bare slår på kontaktoren når «Styr utgangen etter ønsket tilstand» er på.
+
+### 10.10 Endret i 2026.12.04 (19.12.2026)
 
 - Nye valg: «Feiltekst-hjelper» og «Fellesrobot». Uten dem virker alt som før.
 - Testet i en egen Home Assistant (2026.10.4) med prøve-entiteter, se [README_kontaktor_fellesfeil.md](./README_kontaktor_fellesfeil.md) §10.7.
