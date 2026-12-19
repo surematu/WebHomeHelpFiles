@@ -241,7 +241,7 @@ I hver robot per kurs:
 | En hjelper eller robot er utilgjengelig et øyeblikk (omlasting) | Status «ukjent»: verken ny feil eller «OK igjen» |
 | En robot er utilgjengelig i over 1 minutt | Regnes som «i manuell» |
 | Mange feil på samme tid | Samles i ett varsel. Kjøringene som står i kø bak, finner ingenting nytt |
-| «Ingen kontakt med reléet» blir til «er av» | Samme type feil, ikke nytt varsel |
+| «Ingen kontakt med reléet» blir til «er av», eller «er på igjen» | Samme type feil, ikke nytt varsel |
 | Lav spole i tillegg til manglende last | To typer feil på samme kurs. Den andre varsles også |
 | Pushover-scriptet feiler | Feilen lagres ikke som varslet, og prøves igjen ved neste kjøring |
 | Fellesroboten er av | Robotene per kurs varsler selv. «WebHome (WatchDog)» skrur den på igjen etter 10 minutter og varsler om det, når den står i listen der |
@@ -264,12 +264,16 @@ Testet 19.12.2026 i en egen Home Assistant (2026.10.4) med prøve-entiteter og f
 
 I drift fra 19.12.2026 på to anlegg: ett med én snøsmeltkurs, og ett med 11 kurser for tappevann, 15 for snøsmelt og én for utelys. Ny feil og «i manuell» er sett i drift. Påminnelsen er ikke sett i drift ennå.
 
-### 10.8 Endret i 2026.12.03 (fra 2026.12.02)
+### 10.8 Endret i 2026.12.04 (fra 2026.12.03)
+
+- Kjenner igjen teksten «Er på igjen. Venter på at lasten kommer» fra robotene (2026.12.07) som samme feil som «Er av, men skal være på». Ikke nytt varsel når teksten endrer seg.
+
+### 10.9 Endret i 2026.12.03 (fra 2026.12.02)
 
 - Kurser med `input_boolean.<bryter-ID>_ute_av_drift` PÅ varsles ikke.
 - «Måling mangler» sendes med prioritet 0.
 
-### 10.9 Endret i 2026.12.02 (fra 2026.12.01)
+### 10.10 Endret i 2026.12.02 (fra 2026.12.01)
 
 | Før | Nå |
 |---|---|
@@ -277,7 +281,7 @@ I drift fra 19.12.2026 på to anlegg: ett med én snøsmeltkurs, og ett med 11 k
 | `reminder_days` | Utgått. Erstattet av `reminder_weekdays` og `reminder_min_age_h` |
 | «Varslede feil»: «k» og 6 tegn per feil | «t» og 9 tegn per feil, med tidspunkt. Gammelt innhold leses og skrives om av seg selv. «Feil sist varslet» brukes da som tidspunkt |
 
-### 10.10 Endret i 2026.12.01 (fra 2026.12.00)
+### 10.11 Endret i 2026.12.01 (fra 2026.12.00)
 
 | Før | Nå |
 |---|---|

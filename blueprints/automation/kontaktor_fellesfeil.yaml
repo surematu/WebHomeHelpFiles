@@ -33,7 +33,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_fellesfeil.md
 
-    Blueprint versjon: 2026.12.03
+    Blueprint versjon: 2026.12.04
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_fellesfeil.yaml
@@ -373,7 +373,8 @@ actions:
         {{ ns.rows }}
 
   # Kode per feil: 4 tegn for kursen og 2 for typen feil. Typen er teksten foran parentesen,
-  # så en måleverdi som endrer seg er ikke en ny feil. «Ingen kontakt» og «er av» er samme type.
+  # så en måleverdi som endrer seg er ikke en ny feil. «Ingen kontakt», «er av» og «er på igjen»
+  # (slått på, men ikke bekreftet i orden ennå) er samme type.
   - alias: Steg 7 – Kode for hver feil som står nå
     variables:
       fault_codes: >-
@@ -384,7 +385,7 @@ actions:
           {% elif r.status == 'feil' %}
             {% for part in (r.tekst.split(' · ') if r.id in text_list else ['annen feil']) %}
               {% set k = part.split(' (')[0] | trim %}
-              {% set k = 'av' if k is search('^(Ingen kontakt med|Er av, men skal)') else k %}
+              {% set k = 'av' if k is search('^(Ingen kontakt med|Er av, men skal|Er på igjen)') else k %}
               {% set ns.c = ns.c + [h ~ (k | md5)[:2]] %}
             {% endfor %}
           {% endif %}
