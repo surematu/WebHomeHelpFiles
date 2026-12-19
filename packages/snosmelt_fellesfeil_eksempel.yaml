@@ -28,7 +28,7 @@
 # De samme sensorene kan også lages som mal-hjelpere og gruppe-hjelpere i
 # brukergrensesnittet, med de samme malene.
 #
-# Versjon: 2026.12.01
+# Versjon: 2026.12.02
 
 input_text:
   # Én per kontaktor. Navnet uten «Feiltekst» står i Pushover-varselet.
@@ -36,6 +36,13 @@ input_text:
     name: Tavle A Kontaktor 1 Feiltekst                                # TILPASS
     icon: mdi:alert-circle-outline
     max: 255
+
+input_boolean:
+  # Valgfri, én per kontaktor. PÅ for en kontaktor som er defekt: den slås ikke på, og
+  # det varsles ikke. La roboten stå på.
+  tavle_a_kontaktor_1_ute_av_drift:                                    # TILPASS
+    name: Tavle A Kontaktor 1 Ute av drift                             # TILPASS
+    icon: mdi:wrench-clock
 
 template:
   - binary_sensor:

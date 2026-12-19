@@ -119,6 +119,7 @@ Samler overvåkning av batteridrevne enheter og Uptime Kuma-tjenester i én Push
 - **Planlagt/manuell sjekk (standard: onsdag 09:05):** Sender én samlet varsling med batterinivå, langsomt signal og full Uptime Kuma-status.
 - **Rask sjekk (hver 4. time):** Sender varsling om nylig mistet batterisignal og Uptime Kuma-enheter som nettopp gikk offline.
 - **Kritisk Uptime-sensor:** Utløser øyeblikkelig varsling ved statusendring.
+- **Etter omstart:** Viser når enheten sist ble sett, også fra før omstarten, når en tekst-hjelper er valgt som minne.
 - Hvis en enhet er nevnt i en tidligere liste i samme varsel, vises den ikke på nytt i senere lister.
 
 Detaljert funksjonsbeskrivelse:
@@ -267,6 +268,7 @@ Felles watchdog for en WebHome-installasjon. Én automasjon per Home Assistant p
 - **Alt. 1 Climate:** termostater i Versatile Thermostat som har stått AV i 10 sekunder skrus PÅ igjen (heat). Har termostaten mistet preset, settes den tilbake når settpunktet passer til en preset.
 - **Alt. 2 Tailscale:** Tailscale-tillegget startes når det ikke har kjørt på 10 minutter.
 - **Alt. 3 Cloudflare-tunnel:** tillegget Cloudflared startes når det ikke har kjørt på 10 minutter.
+- **Alt. 4 Automasjoner:** automasjoner som alltid skal være på, f.eks. fellesrobotene for snøsmelt, tappevann og utelys, skrus PÅ igjen når de har stått av i 10 minutter.
 
 Automasjonen kjører bare når noe er galt, pluss ved oppstart av Home Assistant og en sikkerhetssjekk én gang i timen. Sender Pushover-varsel når den griper inn.
 

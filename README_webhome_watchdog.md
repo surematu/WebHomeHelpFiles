@@ -1,4 +1,4 @@
-# WebHome – WatchDog – skrur på igjen climate som står av og starter Tailscale og Cloudflare-tunnel
+# WebHome – WatchDog – skrur på igjen climate og automasjoner som står av, og starter Tailscale og Cloudflare-tunnel
 
 ## 1. Formål
 
@@ -7,6 +7,7 @@ Felles watchdog for en WebHome-installasjon. Én automasjon per Home Assistant p
 - **Alt. 1 Climate:** termostater i Versatile Thermostat som har stått AV i 10 sekunder skrus PÅ igjen (heat). Har termostaten mistet preset, settes den tilbake når settpunktet passer til en preset.
 - **Alt. 2 Tailscale:** Tailscale-tillegget startes når det ikke har kjørt på 10 minutter.
 - **Alt. 3 Cloudflare-tunnel:** tillegget Cloudflared startes når det ikke har kjørt på 10 minutter.
+- **Alt. 4 Automasjoner:** automasjoner som alltid skal være på, f.eks. fellesrobotene for snøsmelt, tappevann og utelys, skrus PÅ igjen når de har stått av i 10 minutter.
 
 Automasjonen kjører bare når noe er galt, pluss ved oppstart av Home Assistant og en sikkerhetssjekk én gang i timen. Sender Pushover-varsel når den griper inn.
 
@@ -27,6 +28,12 @@ Uten ventetid ser det ut som om av-knappen i Home Assistant ikke virker. Med 10 
 
 **Hvorfor skjer det ingenting de første minuttene etter en omstart?**
 Etter omstart eller strømbrudd tar det litt tid før enheter og integrasjoner er på plass. Watchdogen venter derfor 6 minutter etter oppstart før den sjekker, og slipper ingen andre utløsere til i mellomtiden. Ventetiden kan justeres.
+
+**Fellesroboten kommer på igjen når jeg skrur den av. Hvorfor?**
+Den står i listen i alt. 4. Skal den stå av, ta den ut av listen i «WebHome (WatchDog)» først.
+
+**Hvorfor er ikke robotene per kurs med i alt. 4?**
+De skrus av med vilje når en kurs kjøres for hånd. Da varsler fellesroboten «I manuell».
 
 **Må jeg velge hvilke termostater som skal overvåkes?**
 Nei. Den går selv gjennom alle climate i integrasjonen Versatile Thermostat. Nye termostater kommer med automatisk.
@@ -65,6 +72,8 @@ Den gjør det samme som ellers. Er ingen termostat av, og Tailscale og Cloudflar
 | Cloudflared kjører | `binary_sensor.cloudflared_running` | Sensor som er PÅ når tillegget kjører |
 | Cloudflared må ha stått av i (minutter) | 10 | Ventetid før tillegget startes |
 | Cloudflared-tillegg (slug) | `396f0234_cloudflared` | Trengs normalt ikke å justeres |
+| Automasjoner | (ingen) | Automasjoner som skrus på igjen når de står av. Tom = ikke i bruk |
+| Automasjonen må ha stått av i (minutter) | 10 | Ventetid før automasjonen skrus på igjen |
 | Ventetid etter oppstart (minutter) | 6 | Hvor lenge den venter etter at Home Assistant har startet før den sjekker. 0 = ingen ventetid |
 
 <details>
@@ -72,7 +81,7 @@ Den gjør det samme som ellers. Er ingen termostat av, og Tailscale og Cloudflar
 
 | Innstilling | Standard | Forklaring |
 |---|---:|---|
-| Send varsel når watchdogen griper inn | På | Pushover når en climate er skrudd på igjen, eller Tailscale eller Cloudflared er startet |
+| Send varsel når watchdogen griper inn | På | Pushover når en climate eller automasjon er skrudd på igjen, eller Tailscale eller Cloudflared er startet |
 | Pushover destination (valgfri) | pushover | Trengs normalt ikke å justeres. Ved flere ulike grupper kan denne justeres slik at den blir sendt ulikt. |
 | Pushover priority | 0 | −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd), 1 (Høy prioritet, rødt varsel, omgår stilleperiode), 2 (nødvarsel som gjentas til det bekreftes). |
 | Levetid varsel (timer) | 168 | Hvor lenge skal varslet være synlig før det forsvinner? Verdien i Pushover-pakken er i sekunder; scriptet regner om fra timer. |
@@ -82,7 +91,7 @@ Den gjør det samme som ellers. Er ingen termostat av, og Tailscale og Cloudflar
 
 ## 6. Funksjonsbeskrivelse
 
-Automasjonen utløses av seks ting:
+Automasjonen utløses av åtte ting:
 
 1. **En climate har stått av** i valgt antall sekunder.
 2. **Tailscale har stått av** i valgt antall minutter.
@@ -90,8 +99,10 @@ Automasjonen utløses av seks ting:
 4. **Sikkerhetssjekk** én gang i timen (på halv), i tilfelle et forsøk har feilet.
 5. **Home Assistant har startet.** Termostater kan komme opp som AV etter en omstart. Kjøringen venter først «Ventetid etter oppstart» (standard 6 minutter).
 6. **Automasjonen er skrudd på eller lagret.**
+7. **En automasjon i alt. 4 har stått av** i valgt antall minutter.
+8. **En automasjon i alt. 4 har vært utilgjengelig** i valgt antall minutter (feil i oppsettet). Den kan ikke skrus på, men det varsles én gang.
 
-Før betingelsen regnes tre variabler ut: `climate_av` (liste over climate som er av), `tailscale_av` og `cloudflare_av` (true når tillegget har stått av lenge nok). Er listen tom og begge tilleggene i orden, stopper automasjonen på betingelsen og regnes ikke som utløst.
+Før betingelsen regnes disse variablene ut: `climate_av` (liste over climate som er av), `tailscale_av` og `cloudflare_av` (true når tillegget har stått av lenge nok), og `automasjoner_av` (liste over automasjoner som har stått av lenge nok). Er listene tomme og begge tilleggene i orden, stopper automasjonen på betingelsen og regnes ikke som utløst.
 
 **Etter oppstart** kjører automasjonen alltid, også når ingenting er galt. Den venter valgt antall minutter, og siden den bare kjører én ting om gangen, blir alle andre utløsere avvist mens den venter. Etterpå leser den tilstandene på nytt, så det som har kommet på plass av seg selv ikke røres.
 
@@ -100,6 +111,7 @@ Deretter går den gjennom alternativene i rekkefølge, og kjører de som har noe
 - **Alt. 1 Climate:** setter `heat` på alle i listen, setter tilbake mistet preset og sender varsel.
 - **Alt. 2 Tailscale:** starter tillegget og sender varsel.
 - **Alt. 3 Cloudflare-tunnel:** starter tillegget Cloudflared og sender varsel.
+- **Alt. 4 Automasjoner:** skrur på automasjonene, ser at de kom på, og sender varsel.
 
 Hvert alternativ er sin egen blokk, så flere ting kan rettes i samme kjøring.
 
@@ -109,6 +121,7 @@ Ventetiden på 10 sekunder gjelder bare utløser 1. Ved sikkerhetssjekk og manue
 
 - Climate i Versatile Thermostat som sto av, står i `heat`, eventuelt med preset satt tilbake.
 - Tailscale-tillegget og/eller Cloudflared er startet.
+- Automasjoner i alt. 4 som sto av, er på.
 - Ingen hjelpere skrives til.
 
 ## 8. Varsling
@@ -126,6 +139,10 @@ Varsling er aktiv som standard.
 **Cloudflare-tunnel startet**
 > ☁️ Cloudflare-tunnel startet
 > Cloudflared kjørte ikke på 10 minutter og er startet på nytt.
+
+**Automasjon skrudd på igjen**
+> 🤖 Automasjon skrudd på igjen
+> Sto av og er skrudd på igjen: Tappevann - Robot.
 
 ## 9. Annet
 
@@ -157,6 +174,9 @@ use_blueprint:
   input:
     climate_unntak:
       - climate.stue_klima
+    automasjoner_liste:              # alt. 4, f.eks. fellesrobotene
+      - automation.snosmelt_robot
+      - automation.tappevann_robot
 ```
 
 ### 10.3 Relevante automasjoner og script
@@ -172,6 +192,8 @@ use_blueprint:
 | `climate_av` | Climate i Versatile Thermostat som er `off`, uten de som holdes utenfor. Regnes ut før betingelsen. |
 | `tailscale_av` | True når Tailscale-sensoren har vært `off` i minst valgt antall minutter. Regnes ut før betingelsen. |
 | `cloudflare_av` | True når Cloudflared-sensoren har vært `off` i minst valgt antall minutter. Regnes ut før betingelsen. |
+| `automasjoner_av` | Automasjoner i alt. 4 som har vært `off` i minst valgt antall minutter. Regnes ut før betingelsen, og på nytt i Steg 3 som `automasjoner_av_funnet`. |
+| `automasjoner_paa`, `automasjoner_feilet` | Hvilke som kom på, og hvilke som ikke gjorde det (Steg 7-C). |
 | `er_oppstart` | True når kjøringen er utløst av at Home Assistant har startet. Slipper kjøringen gjennom betingelsen og gir ventetiden i Steg 2-B. |
 | `climate_av_funnet`, `tailscale_av_funnet`, `cloudflare_av_funnet` | De tre over, lest på nytt i Steg 3 (etter en eventuell ventetid etter oppstart). Det er disse alternativene bruker, og de vises i trace også ved manuell kjøring. |
 | `is_manual_run`, `trigger_id` | Hvorfor automasjonen kjører. |

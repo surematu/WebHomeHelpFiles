@@ -31,6 +31,15 @@ Nei, ved planlagt sjekk sendes kun varsel hvis det faktisk er noe å rapportere 
 **Får jeg varsel om en enhet som virker, men der verdien aldri endrer seg?**
 Nei. En enhet som svarer jevnlig regnes som sett, også når verdien er den samme hver gang (f.eks. en klokke ingen har rørt på noen timer). Enheter som står som «Utilgjengelig» eller «Ukjent» regnes ikke som sett.
 
+**Hva skjer når Home Assistant starter på nytt?**
+Da glemmer Home Assistant når enhetene sist ble sett. Velg en tekst-hjelper som «Minne for sist sett», så husker automasjonen det. Varselet viser da riktig tid. Er tiden tapt, står det «ikke sett siden HA startet».
+
+**Får jeg en bølge av varsler etter et strømbrudd?**
+Nei. Etter en omstart får alle enheter hele ventetiden på seg til å melde seg. En enhet som virker, varsles ikke.
+
+**En enhet har vært borte lenge, og Home Assistant starter ofte på nytt. Blir den glemt?**
+Nei, ikke når minnet er i bruk. Automasjonen teller hvor lenge enheten har vært borte mens Home Assistant har vært på.
+
 **Hva er «kritisk Uptime-sensor»?**
 Sensorer du velger som kritiske vil trigge umiddelbart varsel – uten å vente på planlagt kjøretid.
 
@@ -40,6 +49,7 @@ Sensorer du velger som kritiske vil trigge umiddelbart varsel – uten å vente 
 - Valgfritt: Uptime Kuma-sensorer
 - Valgfritt: kritiske Uptime-sensorer for umiddelbar varsling
 - Valgfritt: ignore-lister for enheter/devices som skal ekskluderes
+- Anbefalt: en tekst-hjelper til «Minne for sist sett» (se 10.1.2)
 - Valgfritt: `sensor.home_assistant_running` for restart-deteksjon (se 10.1.1)
 - Pushover-integrasjon og script `script.varsel_pushover_send_melding_webhome`, versjon **2026.08.01 eller nyere**
 
@@ -60,6 +70,12 @@ Sensorer du velger som kritiske vil trigge umiddelbart varsel – uten å vente 
 |---|---:|---|
 | Ignorer entities | (tomt) | Spesifikke entiteter som utelates fra alle rapporter |
 | Ignorer devices | (tomt) | Devices der alle batterisensorer utelates |
+
+**Sist sett etter omstart:**
+
+| Innstilling | Standard | Forklaring |
+|---|---:|---|
+| Minne for sist sett | (tomt) | Tekst-hjelper (`input_text`, maks lengde 255). Husker når inntil 28 enheter sist ble sett. Bruk en egen hjelper |
 
 **Del 1 – Batterinivå:**
 
@@ -111,12 +127,15 @@ Sensorer du velger som kritiske vil trigge umiddelbart varsel – uten å vente 
 **4-timers syklus:**
 Kjøres automatisk hver 4. time. Sender melding om nylig mistet signal og Uptime Kuma-enheter som gikk offline (`down`) siden forrige 4-timers sjekk. Enheter som bare står i `pending` utløser ikke varsel.
 
+**Minne for sist sett:**
+Oppdateres hver time (20 minutter før hel time), ved hver 4-timers sjekk og når Home Assistant slås av. Da sendes det aldri varsel. Uten hjelper kjøres ikke dette.
+
 **Kritisk Uptime-trigger:**
 Kritisk-merkede Uptime-sensorer trigger umiddelbart varsel ved statusendring (offline eller online igjen), med egen prioritet.
 
 ## 7. Resultat
 
-Ingen entiteter skrives til. Resultatet er ett eller flere Pushover-varsler:
+Resultatet er ett eller flere Pushover-varsler. Er «Minne for sist sett» valgt, skrives den hjelperen. Ellers skrives ingenting:
 - Planlagt/manuell sjekk: én samlet melding
 - Kritisk Uptime-trigger: umiddelbar melding
 
@@ -129,8 +148,19 @@ Varsling er aktiv som standard (pushover destination er satt til `pushover`).
 > - Kjøkkenvindu: 15 %
 > - Dørklokke: 8 %
 >
-> **Signal langsomt (>72t):**
-> - Hytte-sensor – sist sett: 4 dager siden
+> Ikke sett siste 72h (| tid siden sist sett):
+> - Hytte-sensor | 4d 2h
+
+**Nylig mistet signal:**
+> 🔴 Sensor (Bad) mistet signal
+> Disse enhetene har ikke meldt seg på over 4h (| tid siden sist sett):
+> - Sensor (Bad) | 6h 12m
+
+**Etter omstart:**
+> 🔴 2 enheter uten signal etter restart
+> Disse enhetene har ikke meldt seg etter at HA startet på nytt 07.01. kl. 13:02 (| tid siden sist sett):
+> - Dør Inngang | 2d 10h
+> - Bryter (Gang) | ikke sett siden HA startet 04.01. kl. 06:00 (3d 13h)
 
 **Kritisk Uptime offline:**
 > **🔴 Offline:**
@@ -143,6 +173,17 @@ Varsling er aktiv som standard (pushover destination er satt til `pushover`).
 ## 9. Annet
 
 ### 9.1 Prioritering av «sist sett»-data
+
+**Når det varsles** og **hva som vises** er to ting. Punktene under bestemmer når det varsles. Det regnes aldri fra før Home Assistant startet, så en omstart gir ikke varsel om enheter som virker.
+
+**Tiden som vises**, er det første av disse som finnes:
+1. `last_seen` fra enheten
+2. Siste verdi som kom mer enn 10 minutter etter at Home Assistant startet. Verdier fra selve oppstarten er gjenopprettet, og regnes ikke. Faste opplysninger fra Battery Notes (batteritype osv.) regnes heller ikke
+3. Minnet for sist sett
+4. Da enheten ble «utilgjengelig»
+5. «ikke sett siden HA startet», når ingenting av dette finnes
+
+Minnet oppdateres hver time, så tiden kan være inntil 1 time for lang for enheter uten `last_seen`.
 
 **Har enheten en gyldig `last_seen`, brukes bare den:**
 1. Attributtet `last_seen` på entiteten
@@ -171,7 +212,7 @@ Tiden regnes aldri fra før `last_seen` sist endret seg i Home Assistant. Etter 
 
 ### 10.1.1 Restart-deteksjon (`sensor.home_assistant_running`)
 
-**Hva den gjør:** Etter en omstart av Home Assistant får alle entiteter ny `last_changed`. Batterienheter som ikke har rapportert siden omstarten ser da ut som de «mistet signal» samtidig. Blueprinten sammenligner derfor tidspunktet enhetene mistet signal med tidspunktet Home Assistant startet. Hvis **alle** nylig-mistet-enhetene ligger innenfor 10 minutter av oppstarten, blir tittelen «… uten signal etter restart» i stedet for «… mistet signal». Kun tittelen påvirkes – innholdet i varselet er det samme.
+**Hva den gjør:** Etter en omstart av Home Assistant får alle entiteter ny `last_changed`. Batterienheter som ikke har rapportert siden omstarten ser da ut som de «mistet signal» samtidig. Blueprinten sammenligner derfor tidspunktet enhetene mistet signal med tidspunktet Home Assistant startet. Hvis **alle** nylig-mistet-enhetene ligger innenfor 10 minutter av oppstarten, eller sist ble sett før den, blir tittelen «… uten signal etter restart» i stedet for «… mistet signal». Den første linja i varselet sier også når Home Assistant startet.
 
 **Forutsetning:** Blueprinten leser den hardkodede entiteten `sensor.home_assistant_running`. Den finnes **ikke** i Home Assistant fra før og må opprettes én gang per installasjon. Tilstanden skal være tidspunktet Home Assistant sist startet (timestamp).
 
@@ -183,8 +224,17 @@ Tiden regnes aldri fra før `last_seen` sist endret seg i Home Assistant. Etter 
 
 **Verdt å vite:**
 - Rett etter at integrasjonen er lagt til viser sensoren tidspunktet den ble lagt til, ikke forrige omstart. Den blir riktig fra og med neste omstart av Home Assistant.
-- Mangler sensoren, virker alt annet som normalt – tittelen blir da alltid «mistet signal».
-- I tracen vises verdiene i steget «Steg 1H - HA restart-tid» (`ha_start_ts`, `ha_start_age_s`) og resultatet i «Steg 11A» (`all_offline_at_restart`). `ha_start_ts = 0` betyr at sensoren mangler.
+- Mangler sensoren, brukes tidspunktet da den eldste entiteten i Home Assistant ble opprettet. Det er rett etter oppstart, så sensoren trengs normalt ikke.
+- I tracen vises verdiene i steget «Steg 1H - HA restart-tid» (`ha_start_ts`, `ha_start_age_s`) og resultatet i «Steg 11A» (`all_offline_at_restart`).
+
+### 10.1.2 Minne for sist sett
+
+1. Innstillinger → Enheter og tjenester → Hjelpere → Opprett → **Tekst**. Navn: `Varsel - Enhet Sist sett`. Maks lengde: **255**. Entitets-ID: `input_text.varsel_enhet_sist_sett`.
+2. Velg hjelperen i automasjonen under «Sist sett etter omstart».
+
+Innholdet er «s» og 9 tegn per enhet: 4 tegn for enheten, 4 for tidspunktet og 1 for hvor mange 4-timers sjekker på rad den har vært borte (stor bokstav = tiden er tapt). Er det flere enn 28 enheter, beholdes de som har vært borte lengst. Innholdet skal ikke endres for hånd. Inneholder hjelperen noe annet, røres den ikke.
+
+**Enheter som var døde før minnet ble tatt i bruk,** står med «ikke sett siden HA startet». Finnes den riktige tiden i historikken, kan den legges inn én gang.
 
 ### 10.2 Eksempler
 
@@ -207,7 +257,8 @@ Ingen YAML-eksempler for denne automasjonen.
 | `lite_batteri_prosent_clean` | Renset liste med lavt batteriprosent |
 | Uptime-statuslinjer | Formaterte linjer per Uptime Kuma-sensor |
 | `last_seen_threshold_hours` | Nedre grense i hele timer. Automasjoner laget før juli 2026 har grensen lagret som varighet (`hours`/`minutes`/`seconds`). Den leses nå riktig, minst 4 timer |
-| `device_activity_index` | Per enhet: hvilken entitet som sist ga livstegn (`winner_entity`), og hvordan (`winner_source`, f.eks. `state:last_seen_entity` eller `meta:last_reported`) |
+| `device_activity_index` | Per enhet: hvilken entitet som sist ga livstegn (`winner_entity`), og hvordan (`winner_source`, f.eks. `state:last_seen_entity` eller `meta:last_reported`). `sist_txt` er teksten som vises, `tapt` = 1 når tiden er tapt, `stille` = antall 4-timers sjekker på rad uten livstegn, `lenge` = 1 når den hører til i «langsomt signal» |
+| `last_seen_map`, `memory_new` | Minnet slik det ble lest, og slik det blir skrevet |
 
 ### 10.5 Feilhåndtering
 
@@ -220,6 +271,7 @@ Ingen YAML-eksempler for denne automasjonen.
 ### 10.6 Varsling og debug info
 
 - Sett «Legg til debug-detaljer i varselet» til `true` (i Varsling-seksjonen) for ekstra sporingsinformasjon i varselet
+- Automasjonen lagrer de 40 siste kjøringene. Minnet oppdateres hver time, så 4-timers sjekkene kan leses i ca. ett døgn
 - Separate Pushover-prioriteter for: vanlig varsel, kritisk offline, kritisk online/annen endring
 
 ## 11. Dokumentasjon

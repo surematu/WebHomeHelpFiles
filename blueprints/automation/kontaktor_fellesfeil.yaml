@@ -10,6 +10,8 @@ blueprint:
     - Ny feil: varsles med en gang, også når en annen feil står fra før. Den nye feilen
       står først, og de som sto fra før står under.
     - Robot av: kursen meldes som «i manuell».
+    - Ute av drift: en kurs som er defekt eller ikke i bruk, varsles ikke og er ikke med i
+      påminnelsen. Settes med input_boolean.<bryter-ID>_ute_av_drift (valgfri).
     - Påminnelse: én samlet, onsdager kl. 09:00 (kan endres), med alle feil og alle
       kurser i manuell. Den sendes bare når minst én av dem har stått i 72 timer eller
       mer. Er alt nyere, venter den til uka etter. Varselet er synlig til neste
@@ -31,7 +33,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_fellesfeil.md
 
-    Blueprint versjon: 2026.12.02
+    Blueprint versjon: 2026.12.03
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_fellesfeil.yaml
@@ -127,7 +129,7 @@ blueprint:
             1 (Høy prioritet, rødt varsel, omgår stilleperiode),
             2 (nødvarsel som gjentas til det bekreftes).
             Brukes for ny feil, påminnelse og «Tilbake i normal drift». «OK igjen» for én
-            kurs, og «ikke nådd full last», sendes med 0.
+            kurs, «ikke nådd full last» og «måling mangler» sendes med 0.
           default: 1
           selector:
             number:
@@ -326,7 +328,7 @@ actions:
       robot_list: "{{ ([io_robots] if io_robots is string else (io_robots or [])) | reject('eq', '') | list }}"
       other_list: "{{ ([io_other_faults] if io_other_faults is string else (io_other_faults or [])) | reject('eq', '') | list }}"
 
-  # status: feil, manuell, ok eller ukjent. «ukjent» (f.eks. midt i en omlasting) gir
+  # status: feil, manuell, ute (av drift), ok eller ukjent. «ukjent» (f.eks. midt i en omlasting) gir
   # verken ny feil eller «OK igjen».
   - alias: Steg 5 – Tabell over kursene (robot og feiltekst)
     variables:
@@ -341,14 +343,16 @@ actions:
           {% set r_state = states(robot) if has_robot else 'on' %}
           {% set r_age = (as_timestamp(now()) - as_timestamp(states[robot].last_changed)) if (has_robot and states[robot] is not none) else 999 %}
           {% if has_robot %}{% set ns.used = ns.used + [robot] %}{% endif %}
-          {% set status = ('manuell' if r_age >= 55 else 'ukjent') if r_state != 'on'
+          {% set status = 'ute' if is_state('input_boolean.' ~ base ~ '_ute_av_drift', 'on')
+             else ('manuell' if r_age >= 55 else 'ukjent') if r_state != 'on'
              else ('ukjent' if t in ['unknown', 'unavailable', ''] else ('ok' if t == 'OK' else 'feil')) %}
           {% set ns.rows = ns.rows + [{'id': e, 'navn': navn, 'status': status, 'tekst': t if status == 'feil' else ''}] %}
         {% endfor %}
         {% for r in robot_list if r not in ns.used %}
           {% set navn = (state_attr(r, 'friendly_name') or r) | regex_replace(' *- *Robot$', '') | regex_replace('\\(\\+([^=)]+)=[^)]*\\)', '(\\1)') %}
           {% set r_age = (as_timestamp(now()) - as_timestamp(states[r].last_changed)) if states[r] is not none else 999 %}
-          {% set status = 'ok' if is_state(r, 'on') else ('manuell' if r_age >= 55 else 'ukjent') %}
+          {% set ute = 'input_boolean.' ~ (r.split('.')[1] | regex_replace('_robot$', '')) ~ '_ute_av_drift' %}
+          {% set status = 'ute' if is_state(ute, 'on') else ('ok' if is_state(r, 'on') else ('manuell' if r_age >= 55 else 'ukjent')) %}
           {% set ns.rows = ns.rows + [{'id': r, 'navn': navn, 'status': status, 'tekst': ''}] %}
         {% endfor %}
         {{ ns.rows }}
@@ -448,6 +452,7 @@ actions:
       old_faults: "{{ rows_marked | selectattr('mot_forrige', 'eq', 'star') | selectattr('status', 'eq', 'feil') | list }}"
       old_manual: "{{ rows_marked | selectattr('mot_forrige', 'eq', 'star') | selectattr('status', 'eq', 'manuell') | list }}"
       cleared: "{{ rows_marked | selectattr('mot_forrige', 'eq', 'i orden igjen') | list }}"
+      names_out: "{{ circuit_table | selectattr('status', 'eq', 'ute') | map(attribute='navn') | join(', ') }}"
       unknown_before: "{{ rows_marked | selectattr('mot_forrige', 'eq', 'ukjent, sto fra før') | list }}"
 
   # Påminnelsen hører til et fast tidspunkt i uka (f.eks. onsdag kl. 09:00). Den sendes når
@@ -504,7 +509,7 @@ actions:
       all_ok: "{{ not anything_wrong and (unknown_before | count) == 0 }}"
       decision_text: >-
         {{ trigger_text }}. Feil nå: {{ (new_faults + old_faults) | count }} ({{ new_faults | count }} nye).
-        I manuell: {{ (new_manual + old_manual) | count }} ({{ new_manual | count }} nye). I orden igjen: {{ cleared | count }}.
+        I manuell: {{ (new_manual + old_manual) | count }} ({{ new_manual | count }} nye). Ute av drift: {{ names_out if names_out != '' else 'ingen' }}. I orden igjen: {{ cleared | count }}.
         Forrige varsel: {{ ((notified_ts | float(0)) | timestamp_custom('%d.%m. kl. %H:%M')) if was_notified else 'ingen' }}.
         {{ ('Neste påminnelse: ' ~ (next_reminder_text | trim) ~ '.') if (next_reminder_text | trim) != '' else '' }}
         → {% if send_new %}varsel om ny feil{% elif send_reminder %}påminnelse{% elif not send_ok %}ingen varsel{% endif %}{{ (' og ' if send_new or send_reminder else '') ~ ('tilbake i normal drift' if all_ok else 'OK igjen') if send_ok else '' }}.
@@ -547,8 +552,9 @@ actions:
             {% if (old_manual | count) > 0 %}{% set ns.p = ns.p + ['I manuell fra før: ' ~ names_old_manual ~ '.'] %}{% endif %}
             {{ ns.p + [reminder_line] }}
           new_message: "{{ ([new_paragraph | trim] + more_paragraphs) | join('\n\n') }}"
-          # «Ikke nådd full last» er oftest redusert effekt, ikke stopp.
-          new_priority: "{{ 0 if (new_manual | count) == 0 and (new_faults | rejectattr('tekst', 'search', '^Ikke nådd full last') | list | count) == 0 else (pushover_priority | int(1)) }}"
+          # «Ikke nådd full last» er oftest redusert effekt, ikke stopp. «Måling mangler»
+          # stopper ikke styringen.
+          new_priority: "{{ 0 if (new_manual | count) == 0 and (new_faults | rejectattr('tekst', 'search', '^(Ikke nådd full last|Måling mangler)') | list | count) == 0 else (pushover_priority | int(1)) }}"
       - alias: Steg 14-B – Send
         if:
           - condition: template
@@ -616,7 +622,7 @@ actions:
             {% else %}✅ {{ notify_prefix }} OK igjen - {{ cleared | count }} kurser{% endif %}
           ok_message: >-
             {% if all_ok %}
-              {{ names_cleared }} {{ ok_verb }}. Det er ingen feil på {{ notify_prefix | lower }} nå.
+              {{ names_cleared }} {{ ok_verb }}. Det er ingen feil på {{ notify_prefix | lower }} nå.{{ (' Ute av drift: ' ~ names_out ~ '.') if names_out != '' else '' }}
             {% else %}
               {{ names_cleared ~ ' ' ~ ok_verb ~ '.'
                  ~ (('\n\nFortsatt feil: ' ~ names_still ~ '.') if names_still != '' else '')
@@ -676,7 +682,7 @@ actions:
         data:
           title: "🔔 {{ notify_prefix }} - Fellesvarsel (manuell kjøring)"
           message: |-
-            Kurser: {{ text_list | count }}, feil: {{ circuit_table | selectattr('status', 'eq', 'feil') | list | count }}, i manuell: {{ names_all_manual if names_all_manual != '' else 'ingen' }}
+            Kurser: {{ text_list | count }}, feil: {{ circuit_table | selectattr('status', 'eq', 'feil') | list | count }}, i manuell: {{ names_all_manual if names_all_manual != '' else 'ingen' }}, ute av drift: {{ names_out if names_out != '' else 'ingen' }}
             {{ ((lines_new + lines_old) | join('\n')) if (lines_new + lines_old) | count > 0 else 'Ingen feil nå.' }}
             Forrige varsel om feil: {{ ((notified_ts | float(0)) | timestamp_custom('%d.%m. kl. %H:%M')) if was_notified else 'ingen' }}
           destination: "{{ pushover_destination }}"

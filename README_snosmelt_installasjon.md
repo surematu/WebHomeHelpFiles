@@ -4,7 +4,7 @@ Oppskrift for å sette opp hele snøsmelt-løsningen på en ny Home Assistant-in
 
 Oppskriften er skrevet slik at den kan følges både for hånd og av en AI-assistent som jobber i nettleseren (se §9).
 
-Versjon: 2026.12.03
+Versjon: 2026.12.04
 
 ## 1. Hva løsningen består av
 
@@ -89,6 +89,7 @@ Entitets-ID-ene er hardkodet i «Hent data» og **må være nøyaktig slik**:
 | Snøsmelt - Feil sist varslet | `input_datetime.snosmelt_feil_sist_varslet` | Dato og tid. Brukes av fellesroboten |
 | Snøsmelt - Varslede feil | `input_text.snosmelt_varslede_feil` | Maks lengde 255. Brukes av fellesroboten, skal ikke endres for hånd |
 | `<navn i varsel>` Feiltekst, én per kontaktor | `input_text.<bryter-ID uten switch.>_feiltekst` | Maks lengde 255. F.eks. «Snø K1 (RS60) Feiltekst» |
+| `<navn i varsel>` Ute av drift, én per kontaktor (valgfri) | `input_boolean.<bryter-ID uten switch.>_ute_av_drift` | Bryter. PÅ for en kontaktor som er defekt |
 | Snøsmelt - Manuellkjøring | `input_button.snosmelt_manuell_kjoring` | |
 | Snøsmelt - Temperatur nå | `input_number.snosmelt_temp_na` | Valgfri, til graf. −60 til 60, steg 0,1, °C |
 | Snøsmelt - Rimgrense | `input_number.snosmelt_rimgrense` | Valgfri, til graf. −60 til 60, steg 0,1, °C |
@@ -178,6 +179,7 @@ use_blueprint:
     coil_expected: 2.5
     fault_text: input_text.tavle_a_kontaktor_1_feiltekst
     common_robot: automation.snosmelt_robot   # fellesroboten varsler (§6.4)
+    out_of_service: input_boolean.tavle_a_kontaktor_1_ute_av_drift   # valgfri
 ```
 
 Standardverdiene i blueprinten passer for en varmtvannsbereder. Verdiene over er de som skal skrives inn for snøsmelt.
@@ -242,6 +244,8 @@ use_blueprint:
     notify_prefix: Snøsmelt
 ```
 
+Legg den i «Automasjoner» (alt. 4) i **WebHome (WatchDog)**, så den skrus på igjen hvis noen skrur den av.
+
 Entitets-ID-en skal være `automation.snosmelt_robot`. Lag den uten mottaker først (`pushover_destination: ""`), koble robotene, og ta bort linjen når «Varslede feil» er fylt ut.
 
 **Kontroll:** sporloggen (steg 12, `decision_text`) skal si «Feil nå: 0» når alt er i orden.
@@ -285,7 +289,7 @@ Valg som er gjort, og som bør beholdes for at anleggene skal se like ut:
 
 | Element | Løsning | Hvorfor |
 |---|---|---|
-| Feilboks under hver kontaktor | Markdown-kort med `ha-alert`: rød med feilteksten ved feil, gul «I manuell» når roboten er av. Skjult ellers (`visibility`) | Hva som er feil står ved kontaktoren det gjelder |
+| Feilboks under hver kontaktor | Markdown-kort med `ha-alert`: rød med feilteksten ved feil, gul «I manuell» når roboten er av, blå «Ute av drift». Skjult ellers (`visibility`) | Hva som er feil står ved kontaktoren det gjelder |
 | Statusboks på startsiden | Markdown-kort med `ha-alert`: `info` (grå) «Snøsmeltingen er AV», `success` (grønn) «Snøsmelting pågår», `error` (rød) «Fellesfeil» | Skal se ut som en status, ikke som statisk tekst. Bubble Card ble prøvd og forkastet her |
 | Tekst i statusboksen | «Snøsmelt - Årsak» først, «Snøsmelt - Årsak - Utvidet forklaring» med liten skrift under | Hovedstatus er kort og endres sjelden, forklaringen gir tilleggsinformasjon |
 | Tavle-fliser | Tre like `tile`-kort med `visibility`, grå / gul / rød | Standardkort kan ikke bytte farge etter tekst-tilstand |
