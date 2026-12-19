@@ -41,7 +41,9 @@ Sensorer du velger som kritiske vil trigge umiddelbart varsel – uten å vente 
 - Valgfritt: kritiske Uptime-sensorer for umiddelbar varsling
 - Valgfritt: ignore-lister for enheter/devices som skal ekskluderes
 - Valgfritt: `sensor.home_assistant_running` for restart-deteksjon (se 10.1.1)
-- Pushover-integrasjon og script `script.varsel_pushover_send_melding_webhome`
+- Pushover-integrasjon og script `script.varsel_pushover_send_melding_webhome`, versjon **2026.08.01 eller nyere**
+
+**Oppdaterer du et eldre anlegg?** Oppdater Pushover-scriptet først. Eldre utgaver forstår ikke levetid i timer, og varslene forsvinner da etter 6 timer i stedet for 7 dager.
 
 ## 5. Innstillinger
 
@@ -91,7 +93,7 @@ Sensorer du velger som kritiske vil trigge umiddelbart varsel – uten å vente 
 | Pushover prioritet – generell | 0 | Prioritet for vanlige varsler |
 | Pushover prioritet – kritisk offline | 1 | Prioritet når kritisk Uptime-sensor går offline |
 | Pushover prioritet – kritisk online | −1 | Prioritet når kritisk Uptime-sensor er online igjen |
-| Pushover TTL (sekunder) | 604800 | Levetid for varselet (604800 = 7 dager) |
+| Levetid varsel (timer) | 168 | Hvor lenge varselet er synlig før det forsvinner (168 timer = 7 dager) |
 | Legg til debug-detaljer | false | Legg til ekstra sporingsinformasjon i meldingen |
 
 ## 6. Funksjonsbeskrivelse
@@ -154,7 +156,7 @@ Tiden regnes aldri fra før `last_seen` sist endret seg i Home Assistant. Etter 
 
 `last_reported` brukes bare når entiteten har en gyldig verdi. Er den `unavailable` eller `unknown`, hoppes den over, slik at døde enheter ikke blir skjult.
 
-**Enheter uten `last_seen` kan bli varslet senere:** Når Home Assistant setter en enhet som «utilgjengelig», er det også en endring, og tiden starter på nytt derfra. En Shelly som sover og melder seg annenhver time, blir utilgjengelig etter ca. 4,5 timer. Slå på eller lag en `last_seen`-sensor for slike enheter.
+**Enheter uten `last_seen` kan bli varslet senere:** Når Home Assistant setter en enhet som «utilgjengelig», er det også en endring, og tiden starter på nytt derfra. En Shelly som sover og melder seg annenhver time, blir utilgjengelig etter ca. 4,5 timer. Slå på eller lag en `last_seen`-sensor for slike enheter. Shelly får en slik sensor automatisk fra Home Assistant 2026.11.
 
 **Verdt å vite:** Noen integrasjoner fortsetter å skrive siste kjente verdi selv om enheten er borte. Slike enheter kan da se levende ut. Sammenlign listen over enheter før og etter når blueprinten tas i bruk på et nytt anlegg.
 
@@ -165,7 +167,7 @@ Tiden regnes aldri fra før `last_seen` sist endret seg i Home Assistant. Etter 
 - Batteridrevne enheter i Home Assistant med batteri-sensorer
 - Valgfritt: Uptime Kuma-integrasjon
 - Valgfritt: `sensor.home_assistant_running` (restart-deteksjon, se 10.1.1)
-- Pushover-integrasjon og script `script.varsel_pushover_send_melding_webhome`
+- Pushover-integrasjon og script `script.varsel_pushover_send_melding_webhome`, versjon **2026.08.01 eller nyere**
 
 ### 10.1.1 Restart-deteksjon (`sensor.home_assistant_running`)
 
@@ -198,10 +200,11 @@ Ingen YAML-eksempler for denne automasjonen.
 
 | Variabel | Beskrivelse |
 |---|---|
-| `slow_list_raw` | Rå liste over enheter med langsomt signal |
-| `slow_list_clean` | Renset og deduplisert liste |
-| `fast_list_raw` | Rå liste over enheter med nylig mistet signal |
-| `low_list_percent_clean` | Renset liste med lavt batteriprosent |
+| `lang_offline_raw` | Rå liste over enheter med langsomt signal |
+| `lang_offline_clean` | Renset og deduplisert liste |
+| `nylig_mistet_raw` | Rå liste over enheter med nylig mistet signal |
+| `nylig_mistet_clean` | Renset og deduplisert liste |
+| `lite_batteri_prosent_clean` | Renset liste med lavt batteriprosent |
 | Uptime-statuslinjer | Formaterte linjer per Uptime Kuma-sensor |
 | `last_seen_threshold_hours` | Nedre grense i hele timer. Automasjoner laget før juli 2026 har grensen lagret som varighet (`hours`/`minutes`/`seconds`). Den leses nå riktig, minst 4 timer |
 | `device_activity_index` | Per enhet: hvilken entitet som sist ga livstegn (`winner_entity`), og hvordan (`winner_source`, f.eks. `state:last_seen_entity` eller `meta:last_reported`) |
