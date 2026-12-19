@@ -10,13 +10,13 @@ blueprint:
 
     Del 2 – Vært offline en stund (planlagt sjekk, samme tid som Del 1):
       - Trigger: minst én enhet har ikke rapportert inn på over angitt tid (standard 72 timer)
-      - Meldingen inkluderer alle enheter uten signal fra terskel (standard 2 timer) og opp
+      - Meldingen inkluderer alle enheter uten signal fra terskel (standard 4 timer) og opp
       - Enheter som allerede er listet i en tidligere del av samme varsel vises ikke på nytt senere
       - Ved manuell kjøring beskrives listen nøytralt (ikke som "utløste varselet")
 
     Del 3 – Nylig mistet signal (time_pattern – kjøres hver 4. time):
       - Varsler enheter som nettopp har krysset terskelen:
-        nylig_mistet_terskel <= alder < (nylig_mistet_terskel + 1 time)
+        nylig_mistet_terskel <= alder < (nylig_mistet_terskel + 4 timer)
       - Presenteres øverst i varselet, etterfulgt av ordinær Del 1- og
         Del 2-innhold (uten å duplisere enheter)
 
@@ -28,10 +28,20 @@ blueprint:
       - Kritiske Uptime-statussensorer kan trigge øyeblikkelig varsel
 
     Restart-deteksjon (valgfri):
-      - Forutsetter at sensor.home_assistant_running finnes i HA (tidspunkt for siste HA-oppstart).
-        Opprettes med integrasjonen "Uptime" + endret entitets-ID, se README_varsel_enhet.md 10.1.1
+      - Bruker sensor.home_assistant_running (tidspunkt for siste HA-oppstart) når den finnes,
+        se README_varsel_enhet.md 10.1.1. Mangler den, brukes tidspunktet da den eldste
+        entiteten i HA ble opprettet, som er rett etter oppstart
       - Hvis alle nylig-mistet-enheter mistet signal ved HA-oppstart, blir tittelen
-        "uten signal etter restart". Mangler sensoren brukes vanlig tittel.
+        "uten signal etter restart"
+
+    Riktig "sist sett" etter omstart (valgfri, anbefalt):
+      - Når HA starter på nytt, glemmer den når enhetene sist ble sett. Velg en tekst-hjelper
+        (input_text, maks 255 tegn) som "Minne for sist sett", så husker automasjonen siste
+        livstegn for inntil 28 enheter
+      - Minnet oppdateres én gang i timen og når HA slås av. Det sendes aldri varsel da
+      - Er tiden tapt, står det "ikke sett siden HA startet" i varselet
+      - Når det varsles endres ikke: etter en omstart får alle enheter hele terskelen på seg
+        til å melde seg. Det hindrer en bølge av varsler etter strømbrudd
 
     Felles for alle:
       - Én ignore-liste for entities og devices (gjelder alle sjekkene)
@@ -47,7 +57,7 @@ blueprint:
         Fanger enheter som svarer jevnlig uten at verdien endrer seg (f.eks. en klokke).
         Brukes ikke når entiteten er unavailable/unknown, så døde enheter blir ikke skjult
 
-    Blueprint versjon: 2026.12.01
+    Blueprint versjon: 2026.12.02
   domain: automation
   author: WebHome
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/varsel_enhet.yaml
@@ -104,6 +114,23 @@ blueprint:
           selector:
             device:
               multiple: true
+
+    minne:
+      name: "Sist sett etter omstart (valgfri)"
+      description: >
+        Gjør at varselet viser når enheten sist ble sett, også etter at Home Assistant har startet på nytt.
+      input:
+        last_seen_memory:
+          name: Minne for sist sett
+          description: >
+            Tekst-hjelper (input_text) med maks lengde 255. Bruk en egen hjelper som ikke brukes til noe annet.
+            Tom = enheter som var borte før omstarten vises som «ikke sett siden HA startet».
+          default: []
+          selector:
+            entity:
+              multiple: false
+              filter:
+                - domain: input_text
 
     batteri_nivaa:
       name: "Del 1 – Batteri nivå"
@@ -241,7 +268,23 @@ blueprint:
 
 mode: restart
 
+# Minnet oppdateres hver time. Flere lagrede kjøringer, så 4-timers sjekkene fortsatt kan leses i sporingen.
+trace:
+  stored_traces: 40
+
+variables:
+  last_seen_memory: !input last_seen_memory
+
 trigger:
+  # Minne for sist sett – oppdateres hver time og når HA slås av. Sender aldri varsel.
+  - platform: time_pattern
+    minutes: 40
+    seconds: 20
+    id: memory_update
+  - platform: homeassistant
+    event: shutdown
+    id: memory_update
+
   # Del 3 – raskt signal: kjøres hver 4. time
   - platform: time_pattern
     hours: /4
@@ -265,7 +308,13 @@ trigger:
     to: "up"
     id: urgent_sensor_trigger
 
-condition: []
+# Minnet oppdateres bare når en hjelper er valgt, og aldri mens en annen kjøring pågår (mode: restart ville avbrutt den).
+condition:
+  - condition: template
+    value_template: >-
+      {%- set is_memory = trigger is defined and trigger.id is defined and trigger.id == 'memory_update' -%}
+      {%- set busy = this is defined and this.attributes is defined and (this.attributes.current | default(0) | int(0)) > 0 -%}
+      {{ not is_memory or (last_seen_memory is string and last_seen_memory != '' and not busy) }}
 
 action:
   # ─── Steg 1 – Sett grunnvariabler ────────────────────────────────────────────
@@ -338,8 +387,208 @@ action:
   # ─── Steg 1H – HA restart-tid ────────────────────────────────────────────────
   - alias: "Steg 1H - HA restart-tid"
     variables:
-      ha_start_ts: "{{ as_timestamp(states('sensor.home_assistant_running'), default=0) | float(0) }}"
+      # Mangler sensoren: den eldste entiteten i HA ble opprettet rett etter oppstart
+      ha_start_ts: >-
+        {%- set t = as_timestamp(states('sensor.home_assistant_running'), default=0) | float(0) -%}
+        {{ t if t > 0 else as_timestamp(states | map(attribute='last_changed') | min, default=0) | float(0) }}
       ha_start_age_s: "{{ [as_timestamp(now()) - ha_start_ts, 0] | max | int(0) }}"
+
+  # ─── Steg 1M – Når ble hver enhet sist sett? ─────────────────────────────────
+  # Minnet er «s» + 9 tegn per enhet: 4 (enheten, md5), 4 (minutter, 36-tallsystemet, starter på nytt
+  # hvert tredje år) og 1 (antall 4-timers sjekker uten livstegn: a–z, eller A–Z når tiden er tapt).
+  - alias: "Steg 1M-A - Les minnet for sist sett"
+    variables:
+      memory_in_use: "{{ last_seen_memory is string and last_seen_memory != '' and states[last_seen_memory] is not none }}"
+      memory_raw: "{{ states(last_seen_memory) if memory_in_use else '' }}"
+      last_seen_map: |-
+        {%- set ns = namespace(d={}) -%}
+        {%- set now_min = (as_timestamp(now()) // 60) | int(0) -%}
+        {%- set raw = memory_raw | string -%}
+        {%- if raw[:1] == 's' -%}
+          {%- for i in range(1, raw | length, 9) -%}
+            {%- set e = raw[i:i + 9] -%}
+            {%- if e | length == 9 -%}
+              {%- set age_min = (now_min - (e[4:8] | int(0, 36))) % 1679616 -%}
+              {%- set age_min = 0 if age_min > 1678176 else age_min -%}
+              {%- set tapt = 1 if e[8:] in 'ABCDEFGHIJKLMNOPQRSTUVWXYZ' else 0 -%}
+              {%- set ns.d = dict(ns.d, **{'h' ~ e[:4]: [(now_min - age_min) * 60, tapt, 'abcdefghijklmnopqrstuvwxyz'.find(e[8:] | lower)]}) -%}
+            {%- endif -%}
+          {%- endfor -%}
+        {%- endif -%}
+        {{ ns.d | to_json }}
+
+  - alias: "Steg 1M-B - Når ble hver enhet sist sett? (aktivitetsindeks)"
+    variables:
+      device_activity_index: |-
+        {%- set ignore_e = ignore_entities if ignore_entities is iterable else [] -%}
+        {%- set ignore_d = ignore_devices if ignore_devices is iterable else [] -%}
+        {%- set ns = namespace(idx={}, seen=[]) -%}
+        {#- winner_* styrer NÅR det varsles (regnes aldri fra før HA startet). sist_* er det som VISES. -#}
+        {%- set now_ts = as_timestamp(now()) | float(0) -%}
+        {%- set start_tol = (ha_start_ts | float(0)) + 600 -%}
+        {%- set mem = last_seen_map if last_seen_map is mapping else (last_seen_map | default('{}', true) | from_json) -%}
+        {#- Battery Notes har faste verdier (batteritype osv.) som ikke er livstegn -#}
+        {%- set static_e = integration_entities('battery_notes') | list -%}
+
+        {%- for s in states.sensor
+              | selectattr('attributes.device_class','defined')
+              | selectattr('attributes.device_class','eq','battery') -%}
+          {%- set did = device_id(s.entity_id) -%}
+          {%- if s.entity_id not in ignore_e
+              and did is not none
+              and did not in ignore_d
+              and did not in ns.seen -%}
+            {%- set ns.seen = ns.seen + [did] -%}
+          {%- endif -%}
+        {%- endfor -%}
+        {%- for b in states.binary_sensor
+              | selectattr('attributes.device_class','eq','battery') -%}
+          {%- set did = device_id(b.entity_id) -%}
+          {%- if b.entity_id not in ignore_e
+              and did is not none
+              and did not in ignore_d
+              and did not in ns.seen -%}
+            {%- set ns.seen = ns.seen + [did] -%}
+          {%- endif -%}
+        {%- endfor -%}
+
+        {%- for did in ns.seen -%}
+          {%- set w = namespace(ts=0, ent='', src='') -%}
+          {%- set seen_w = namespace(ts=0, ent='', src='') -%}
+          {%- set life = namespace(ts=0, raw=0) -%}
+          {%- for ent in device_entities(did) -%}
+            {%- set st_obj = states[ent] -%}
+            {%- if st_obj is not none -%}
+              {%- if st_obj.entity_id.split('.')[0] in ['sensor','binary_sensor'] -%}
+                {%- set t_upd = as_timestamp(st_obj.last_changed, default=0) | float(0) -%}
+                {%- if t_upd > w.ts -%}
+                  {%- set w.ts = t_upd -%}
+                  {%- set w.ent = ent -%}
+                  {%- set w.src = 'meta:last_changed' -%}
+                {%- endif -%}
+                {#- last_reported = sist integrasjonen skrev en verdi, også når verdien var den samme. Ikke for unavailable/unknown, ellers skjules døde enheter. -#}
+                {%- if st_obj.state not in ['unavailable', 'unknown'] -%}
+                  {%- set t_rep = as_timestamp(st_obj.last_reported, default=0) | float(0) -%}
+                  {%- if t_rep > w.ts -%}
+                    {%- set w.ts = t_rep -%}
+                    {%- set w.ent = ent -%}
+                    {%- set w.src = 'meta:last_reported' -%}
+                  {%- endif -%}
+                  {#- Ekte livstegn: en verdi som kom etter at HA var ferdig startet. Verdier fra oppstarten er gjenopprettet. -#}
+                  {%- set t_life = [t_upd, t_rep] | max -%}
+                  {%- if t_life > start_tol and t_life > life.ts and ent not in static_e -%}
+                    {%- set life.ts = t_life -%}
+                  {%- endif -%}
+                {%- endif -%}
+              {%- endif -%}
+              {#- last_seen samles for seg. Entitetens egen last_changed tas med, slik at tiden ikke regnes fra før HA startet. -#}
+              {%- set ent_changed = (as_timestamp(st_obj.last_changed, default=0) | float(0)) if st_obj.state not in ['unavailable', 'unknown'] else 0 -%}
+              {%- set ls = state_attr(ent,'last_seen') -%}
+              {%- if ls is not none -%}
+                {%- set t_ls = as_timestamp(ls, default=0) | float(0) -%}
+                {%- if t_ls <= now_ts + 60 -%}{%- set life.raw = [life.raw, t_ls] | max -%}{%- endif -%}
+                {%- if t_ls > 0 and ([t_ls, ent_changed] | max) > seen_w.ts -%}
+                  {%- set seen_w.ts = [t_ls, ent_changed] | max -%}
+                  {%- set seen_w.ent = ent -%}
+                  {%- set seen_w.src = 'attr:last_seen' -%}
+                {%- endif -%}
+              {%- endif -%}
+              {%- if 'last_seen' in (ent | lower) -%}
+                {%- set t2 = as_timestamp(states(ent), default=0) | float(0) -%}
+                {%- if t2 <= now_ts + 60 -%}{%- set life.raw = [life.raw, t2] | max -%}{%- endif -%}
+                {%- if t2 > 0 and ([t2, ent_changed] | max) > seen_w.ts -%}
+                  {%- set seen_w.ts = [t2, ent_changed] | max -%}
+                  {%- set seen_w.ent = ent -%}
+                  {%- set seen_w.src = 'state:last_seen_entity' -%}
+                {%- endif -%}
+              {%- endif -%}
+            {%- endif -%}
+          {%- endfor -%}
+          {#- Gyldig last_seen går foran alt annet. Ellers ville overgangen til unavailable nullstilt tiden. -#}
+          {%- if seen_w.ts > 0 -%}
+            {%- set w.ts = seen_w.ts -%}
+            {%- set w.ent = seen_w.ent -%}
+            {%- set w.src = seen_w.src -%}
+          {%- endif -%}
+          {%- set age_s = (now_ts - w.ts) | int(0) -%}
+
+          {#- Sist sett: ekte livstegn → minnet → da den ble utilgjengelig → ukjent (borte siden før HA startet) -#}
+          {%- set m = mem.get('h' ~ (did | md5)[:4]) -%}
+          {%- set live_ts = life.raw if life.raw > 0 else life.ts -%}
+          {%- if live_ts > 0 and (m is none or m[1] == 1 or (live_ts // 60) >= (m[0] // 60)) -%}
+            {%- set sist_ts = live_ts -%}{%- set tapt = 0 -%}
+          {%- elif m is not none -%}
+            {%- set sist_ts = m[0] -%}{%- set tapt = m[1] -%}
+          {%- elif w.ts > start_tol or (ha_start_ts | float(0)) == 0 -%}
+            {%- set sist_ts = w.ts -%}{%- set tapt = 0 -%}
+          {%- else -%}
+            {%- set sist_ts = [ha_start_ts | float(0), w.ts] | min -%}{%- set tapt = 1 -%}
+          {%- endif -%}
+          {#- Antall 4-timers sjekker på rad uten nytt livstegn mens HA har vært på. Gjør at en død enhet ikke glemmes ved flere omstarter. -#}
+          {%- set nytt_livstegn = m is none or m[1] != tapt or (sist_ts // 60) > (m[0] // 60) -%}
+          {%- set stille = 0 if nytt_livstegn else [m[2] + (1 if trigger_is_time_pattern else 0), 25] | min -%}
+          {%- set sist_s = [(now_ts - sist_ts) | int(0), 0] | max -%}
+          {%- set lenge = 1 if age_s >= (max_age_seconds | int(0))
+                or (stille * 14400 >= (max_age_seconds | int(0)) + 14400 and sist_s >= (max_age_seconds | int(0)) and age_s >= (threshold_seconds | int(0))) else 0 -%}
+          {%- set d = sist_s // 86400 -%}{%- set h = (sist_s % 86400) // 3600 -%}{%- set mi = (sist_s % 3600) // 60 -%}
+          {%- set tid = (d ~ 'd ' ~ h ~ 'h') if d > 0 else ((h ~ 'h ' ~ mi ~ 'm') if h > 0 else (mi ~ 'm')) -%}
+          {%- set sist_txt = ('ikke sett siden HA startet ' ~ (sist_ts | timestamp_custom('%d.%m. kl. %H:%M')) ~ ' (' ~ tid ~ ')') if tapt == 1 else tid -%}
+          {%- set ns.idx = dict(ns.idx, **{
+            did: {
+              'winner_entity': w.ent,
+              'winner_source': w.src,
+              'winner_ts': w.ts,
+              'winner_age_s': age_s,
+              'sist_ts': sist_ts | int(0),
+              'sist_s': sist_s,
+              'sist_txt': sist_txt,
+              'tapt': tapt,
+              'stille': stille,
+              'lenge': lenge
+            }
+          }) -%}
+        {%- endfor -%}
+        {{ ns.idx | to_json }}
+        {# Merk: output er JSON; størrelse er proporsjonal med antall unike devices. #}
+
+  - alias: "Steg 1M-C - Bygg nytt minne"
+    variables:
+      memory_new: |-
+        {%- set idx = device_activity_index if device_activity_index is mapping else (device_activity_index | default('{}', true) | from_json) -%}
+        {%- set a = '0123456789abcdefghijklmnopqrstuvwxyz' -%}
+        {%- set ns = namespace(l=[], ut='') -%}
+        {%- for did, v in idx.items() -%}
+          {%- set ns.l = ns.l + [{'ts': v.sist_ts, 'did': did, 'tapt': v.tapt, 'stille': v.stille}] -%}
+        {%- endfor -%}
+        {#- Plass til 28 enheter. De som har vært borte lengst går først. -#}
+        {%- for x in (ns.l | sort(attribute='ts'))[:28] -%}
+          {%- set n = ((x.ts // 60) | int(0)) % 1679616 -%}
+          {%- set c = 'abcdefghijklmnopqrstuvwxyz'[x.stille] -%}
+          {%- set ns.ut = ns.ut ~ (x.did | md5)[:4] ~ a[n // 46656] ~ a[(n // 1296) % 36] ~ a[(n // 36) % 36] ~ a[n % 36] ~ (c | upper if x.tapt == 1 else c) -%}
+        {%- endfor -%}
+        {{ 's' ~ ns.ut }}
+
+  # Skrives ikke ved manuell kjøring, og ikke hvis hjelperen inneholder noe annet enn et minne
+  - alias: "Steg 1M-D - Lagre minnet"
+    if:
+      - condition: template
+        value_template: >-
+          {{ memory_in_use and not manual_run and not trigger_is_urgent and memory_new != memory_raw
+             and (memory_raw in ['', 'unknown'] or (memory_raw | string)[:1] == 's') and memory_raw != 'unavailable' }}
+    then:
+      - action: input_text.set_value
+        continue_on_error: true
+        target:
+          entity_id: "{{ last_seen_memory }}"
+        data:
+          value: "{{ memory_new }}"
+
+  - alias: "Steg 1M-E - Bare minnet skulle oppdateres"
+    if:
+      - condition: template
+        value_template: "{{ trigger_id_raw == 'memory_update' }}"
+    then:
+      - stop: "Minnet for sist sett er oppdatert. Ingen varsel."
 
   - alias: "Steg 1U-A - Finn Uptime Kuma devices"
     variables:
@@ -736,99 +985,6 @@ action:
 
       # ── Del 2 – Langsomt signal ───────────────────────────────────────────────
 
-      # Steg 7S – Bygg per-device aktivitetsindeks (langsomt signal)
-      - alias: "Steg 7S - Bygg per-device aktivitetsindeks (langsomt signal)"
-        variables:
-          device_activity_index: |-
-            {%- set ignore_e = ignore_entities if ignore_entities is iterable else [] -%}
-            {%- set ignore_d = ignore_devices if ignore_devices is iterable else [] -%}
-            {%- set ns = namespace(idx={}, seen=[]) -%}
-
-            {%- for s in states.sensor
-                  | selectattr('attributes.device_class','defined')
-                  | selectattr('attributes.device_class','eq','battery') -%}
-              {%- set did = device_id(s.entity_id) -%}
-              {%- if s.entity_id not in ignore_e
-                  and did is not none
-                  and did not in ignore_d
-                  and did not in ns.seen -%}
-                {%- set ns.seen = ns.seen + [did] -%}
-              {%- endif -%}
-            {%- endfor -%}
-            {%- for b in states.binary_sensor
-                  | selectattr('attributes.device_class','eq','battery') -%}
-              {%- set did = device_id(b.entity_id) -%}
-              {%- if b.entity_id not in ignore_e
-                  and did is not none
-                  and did not in ignore_d
-                  and did not in ns.seen -%}
-                {%- set ns.seen = ns.seen + [did] -%}
-              {%- endif -%}
-            {%- endfor -%}
-
-            {%- for did in ns.seen -%}
-              {%- set w = namespace(ts=0, ent='', src='') -%}
-              {%- set seen_w = namespace(ts=0, ent='', src='') -%}
-              {%- for ent in device_entities(did) -%}
-                {%- set st_obj = states[ent] -%}
-                {%- if st_obj is not none -%}
-                  {%- if st_obj.entity_id.split('.')[0] in ['sensor','binary_sensor'] -%}
-                    {%- set t_upd = as_timestamp(st_obj.last_changed, default=0) | float(0) -%}
-                    {%- if t_upd > w.ts -%}
-                      {%- set w.ts = t_upd -%}
-                      {%- set w.ent = ent -%}
-                      {%- set w.src = 'meta:last_changed' -%}
-                    {%- endif -%}
-                    {#- last_reported = sist integrasjonen skrev en verdi, også når verdien var den samme. Ikke for unavailable/unknown, ellers skjules døde enheter. -#}
-                    {%- if st_obj.state not in ['unavailable', 'unknown'] -%}
-                      {%- set t_rep = as_timestamp(st_obj.last_reported, default=0) | float(0) -%}
-                      {%- if t_rep > w.ts -%}
-                        {%- set w.ts = t_rep -%}
-                        {%- set w.ent = ent -%}
-                        {%- set w.src = 'meta:last_reported' -%}
-                      {%- endif -%}
-                    {%- endif -%}
-                  {%- endif -%}
-                  {#- last_seen samles for seg. Entitetens egen last_changed tas med, slik at tiden ikke regnes fra før HA startet. -#}
-                  {%- set ent_changed = (as_timestamp(st_obj.last_changed, default=0) | float(0)) if st_obj.state not in ['unavailable', 'unknown'] else 0 -%}
-                  {%- set ls = state_attr(ent,'last_seen') -%}
-                  {%- if ls is not none -%}
-                    {%- set t_ls = as_timestamp(ls, default=0) | float(0) -%}
-                    {%- if t_ls > 0 and ([t_ls, ent_changed] | max) > seen_w.ts -%}
-                      {%- set seen_w.ts = [t_ls, ent_changed] | max -%}
-                      {%- set seen_w.ent = ent -%}
-                      {%- set seen_w.src = 'attr:last_seen' -%}
-                    {%- endif -%}
-                  {%- endif -%}
-                  {%- if 'last_seen' in (ent | lower) -%}
-                    {%- set t2 = as_timestamp(states(ent), default=0) | float(0) -%}
-                    {%- if t2 > 0 and ([t2, ent_changed] | max) > seen_w.ts -%}
-                      {%- set seen_w.ts = [t2, ent_changed] | max -%}
-                      {%- set seen_w.ent = ent -%}
-                      {%- set seen_w.src = 'state:last_seen_entity' -%}
-                    {%- endif -%}
-                  {%- endif -%}
-                {%- endif -%}
-              {%- endfor -%}
-              {#- Gyldig last_seen går foran alt annet. Ellers ville overgangen til unavailable nullstilt tiden. -#}
-              {%- if seen_w.ts > 0 -%}
-                {%- set w.ts = seen_w.ts -%}
-                {%- set w.ent = seen_w.ent -%}
-                {%- set w.src = seen_w.src -%}
-              {%- endif -%}
-              {%- set age_s = (as_timestamp(now()) - w.ts) | int(0) -%}
-              {%- set ns.idx = dict(ns.idx, **{
-                did: {
-                  'winner_entity': w.ent,
-                  'winner_source': w.src,
-                  'winner_ts': w.ts,
-                  'winner_age_s': age_s
-                }
-              }) -%}
-            {%- endfor -%}
-            {{ ns.idx | to_json }}
-            {# Merk: output er JSON; størrelse er proporsjonal med antall unike devices. #}
-
       # Steg 8R – Nylig mistet signal (Del 3, kun ved time_pattern)
       - if:
           - condition: template
@@ -869,6 +1025,7 @@ action:
                       {%- set age_s = (as_timestamp(now()) - ts) | int(0) -%}
                     {%- endif -%}
                     {%- set st = s.state -%}
+                    {%- set is_unavail = st in ['unknown','unavailable'] -%}
                     {%- set in_alert_window = (age_s >= threshold_s) and (age_s < interval_s) -%}
                     {%- if in_alert_window -%}
                       {%- if norm != '' -%}
@@ -885,7 +1042,7 @@ action:
                           {%- endif -%}
                         {%- endif -%}
                         {%- if keep -%}
-                          {%- set ns.map = dict(ns.map, **{norm: {'base': base, 'age_s': age_s, 'state': st}}) -%}
+                          {%- set ns.map = dict(ns.map, **{norm: {'base': base, 'age_s': age_s, 'state': st, 'vis': idx[did] if did and did in idx else {}}}) -%}
                         {%- endif -%}
                       {%- endif -%}
                     {%- endif -%}
@@ -916,6 +1073,7 @@ action:
                       {%- set age_s = (as_timestamp(now()) - ts) | int(0) -%}
                     {%- endif -%}
                     {%- set st = b.state -%}
+                    {%- set is_unavail = st in ['unknown','unavailable'] -%}
                     {%- set in_alert_window = (age_s >= threshold_s) and (age_s < interval_s) -%}
                     {%- if in_alert_window -%}
                       {%- if norm != '' -%}
@@ -932,7 +1090,7 @@ action:
                           {%- endif -%}
                         {%- endif -%}
                         {%- if keep -%}
-                          {%- set ns.map = dict(ns.map, **{norm: {'base': base, 'age_s': age_s, 'state': st}}) -%}
+                          {%- set ns.map = dict(ns.map, **{norm: {'base': base, 'age_s': age_s, 'state': st, 'vis': idx[did] if did and did in idx else {}}}) -%}
                         {%- endif -%}
                       {%- endif -%}
                     {%- endif -%}
@@ -942,7 +1100,7 @@ action:
                 {# ===== Render sortert (eldst først) ===== #}
                 {%- set items = namespace(lst=[]) -%}
                 {%- for norm, it in ns.map.items() -%}
-                  {%- set items.lst = items.lst + [{'age_s': it['age_s']|int(0), 'base': it['base']|string, 'state': it['state']|string}] -%}
+                  {%- set items.lst = items.lst + [{'age_s': it['vis'].get('sist_s', it['age_s'])|int(0), 'base': it['base']|string, 'state': it['state']|string, 'txt': it['vis'].get('sist_txt', '')}] -%}
                 {%- endfor -%}
                 {%- for it in (items.lst | sort(attribute='age_s', reverse=true)) -%}
                   {%- set age_s = it.age_s -%}
@@ -960,7 +1118,7 @@ action:
                     {%- set s = (age_s % 60) | int(0) -%}
                     {%- set age_txt = s|string ~ 's' -%}
                   {%- endif -%}
-                  {%- set ns.lines = ns.lines + ['- ' ~ base ~ ' | ' ~ age_txt] -%}
+                  {%- set ns.lines = ns.lines + ['- ' ~ base ~ ' | ' ~ (it.txt or age_txt)] -%}
                 {%- endfor -%}
                 {{ ns.lines | join('\n') }}
               # Alltid synlig i trace – viser hvilken entity/kilde som ga nyeste aktivitet
@@ -989,7 +1147,7 @@ action:
                     {%- set is_unavail = st in ['unknown','unavailable'] -%}
                     {%- set in_alert_window = (age_s >= threshold_s) and (age_s < interval_s) -%}
                     {%- if in_alert_window -%}
-                      {%- set ns.out = ns.out + [{'entity_id': eid, 'name': s.name, 'state': st, 'age_s': age_s, 'winner_entity': w['winner_entity'], 'winner_source': w['winner_source'], 'winner_age_s': w['winner_age_s']}] -%}
+                      {%- set ns.out = ns.out + [{'entity_id': eid, 'name': s.name, 'state': st, 'age_s': age_s, 'winner_entity': w['winner_entity'], 'winner_source': w['winner_source'], 'winner_age_s': w['winner_age_s'], 'sist_ts': w.get('sist_ts', 0)}] -%}
                     {%- endif -%}
                   {%- endif -%}
                 {%- endfor -%}
@@ -1009,7 +1167,7 @@ action:
                     {%- set is_unavail = st in ['unknown','unavailable'] -%}
                     {%- set in_alert_window = (age_s >= threshold_s) and (age_s < interval_s) -%}
                     {%- if in_alert_window -%}
-                      {%- set ns.out = ns.out + [{'entity_id': eid, 'name': b.name, 'state': st, 'age_s': age_s, 'winner_entity': w['winner_entity'], 'winner_source': w['winner_source'], 'winner_age_s': w['winner_age_s']}] -%}
+                      {%- set ns.out = ns.out + [{'entity_id': eid, 'name': b.name, 'state': st, 'age_s': age_s, 'winner_entity': w['winner_entity'], 'winner_source': w['winner_source'], 'winner_age_s': w['winner_age_s'], 'sist_ts': w.get('sist_ts', 0)}] -%}
                     {%- endif -%}
                   {%- endif -%}
                 {%- endfor -%}
@@ -1092,7 +1250,7 @@ action:
                   {%- set age_s = (as_timestamp(now()) - ts) | int(0) -%}
                 {%- endif -%}
                 {%- set st = s.state -%}
-                {%- if age_s >= threshold_s and norm != '' -%}
+                {%- if (age_s >= threshold_s or (did and did in idx and idx[did]['lenge'] == 1)) and norm != '' -%}
                   {%- set keep = false -%}
                   {%- if norm not in ns.map -%}
                     {%- set keep = true -%}
@@ -1103,7 +1261,7 @@ action:
                     {%- endif -%}
                   {%- endif -%}
                   {%- if keep -%}
-                    {%- set ns.map = dict(ns.map, **{norm: {'base': base, 'age_s': age_s, 'state': st}}) -%}
+                    {%- set ns.map = dict(ns.map, **{norm: {'base': base, 'age_s': age_s, 'state': st, 'vis': idx[did] if did and did in idx else {}}}) -%}
                   {%- endif -%}
                 {%- endif -%}
               {%- endif -%}
@@ -1134,7 +1292,7 @@ action:
                   {%- set age_s = (as_timestamp(now()) - ts) | int(0) -%}
                 {%- endif -%}
                 {%- set st = b.state -%}
-                {%- if age_s >= threshold_s and norm != '' -%}
+                {%- if (age_s >= threshold_s or (did and did in idx and idx[did]['lenge'] == 1)) and norm != '' -%}
                   {%- set keep = false -%}
                   {%- if norm not in ns.map -%}
                     {%- set keep = true -%}
@@ -1145,7 +1303,7 @@ action:
                     {%- endif -%}
                   {%- endif -%}
                   {%- if keep -%}
-                    {%- set ns.map = dict(ns.map, **{norm: {'base': base, 'age_s': age_s, 'state': st}}) -%}
+                    {%- set ns.map = dict(ns.map, **{norm: {'base': base, 'age_s': age_s, 'state': st, 'vis': idx[did] if did and did in idx else {}}}) -%}
                   {%- endif -%}
                 {%- endif -%}
               {%- endif -%}
@@ -1154,7 +1312,7 @@ action:
             {# ===== Render sortert (eldst først) ===== #}
             {%- set items = namespace(lst=[]) -%}
             {%- for norm, it in ns.map.items() -%}
-              {%- set items.lst = items.lst + [{'age_s': it['age_s']|int(0), 'base': it['base']|string, 'state': it['state']|string}] -%}
+              {%- set items.lst = items.lst + [{'age_s': it['vis'].get('sist_s', it['age_s'])|int(0), 'base': it['base']|string, 'state': it['state']|string, 'txt': it['vis'].get('sist_txt', '')}] -%}
             {%- endfor -%}
             {%- for it in (items.lst | sort(attribute='age_s', reverse=true)) -%}
               {%- set age_s = it.age_s -%}
@@ -1172,7 +1330,7 @@ action:
                 {%- set s = (age_s % 60) | int(0) -%}
                 {%- set age_txt = s|string ~ 's' -%}
               {%- endif -%}
-              {%- set ns.lines = ns.lines + ['- ' ~ base ~ ' | ' ~ age_txt] -%}
+              {%- set ns.lines = ns.lines + ['- ' ~ base ~ ' | ' ~ (it.txt or age_txt)] -%}
             {%- endfor -%}
             {{ ns.lines | join('\n') }}
 
@@ -1198,7 +1356,7 @@ action:
                   {%- set w = {'winner_entity': eid, 'winner_source': 'meta:last_changed', 'winner_age_s': age_s} -%}
                 {%- endif -%}
                 {%- set st = s.state -%}
-                {%- if age_s >= threshold_s -%}
+                {%- if age_s >= threshold_s or (did and did in idx and idx[did]['lenge'] == 1) -%}
                   {%- set ns.out = ns.out + [{'entity_id': eid, 'name': s.name, 'state': st, 'age_s': age_s, 'winner_entity': w['winner_entity'], 'winner_source': w['winner_source'], 'winner_age_s': w['winner_age_s']}] -%}
                 {%- endif -%}
               {%- endif -%}
@@ -1216,7 +1374,7 @@ action:
                   {%- set w = {'winner_entity': eid, 'winner_source': 'meta:last_changed', 'winner_age_s': age_s} -%}
                 {%- endif -%}
                 {%- set st = b.state -%}
-                {%- if age_s >= threshold_s -%}
+                {%- if age_s >= threshold_s or (did and did in idx and idx[did]['lenge'] == 1) -%}
                   {%- set ns.out = ns.out + [{'entity_id': eid, 'name': b.name, 'state': st, 'age_s': age_s, 'winner_entity': w['winner_entity'], 'winner_source': w['winner_source'], 'winner_age_s': w['winner_age_s']}] -%}
                 {%- endif -%}
               {%- endif -%}
@@ -1305,7 +1463,7 @@ action:
                     {%- endif -%}
                   {%- endif -%}
                   {%- if keep -%}
-                    {%- set ns.map = dict(ns.map, **{norm: {'base': base, 'age_s': age_s, 'state': st}}) -%}
+                    {%- set ns.map = dict(ns.map, **{norm: {'base': base, 'age_s': age_s, 'state': st, 'vis': idx[did] if did and did in idx else {}}}) -%}
                   {%- endif -%}
                 {%- endif -%}
               {%- endif -%}
@@ -1347,7 +1505,7 @@ action:
                     {%- endif -%}
                   {%- endif -%}
                   {%- if keep -%}
-                    {%- set ns.map = dict(ns.map, **{norm: {'base': base, 'age_s': age_s, 'state': st}}) -%}
+                    {%- set ns.map = dict(ns.map, **{norm: {'base': base, 'age_s': age_s, 'state': st, 'vis': idx[did] if did and did in idx else {}}}) -%}
                   {%- endif -%}
                 {%- endif -%}
               {%- endif -%}
@@ -1356,7 +1514,7 @@ action:
             {# ===== Render sortert (eldst først) ===== #}
             {%- set items = namespace(lst=[]) -%}
             {%- for norm, it in ns.map.items() -%}
-              {%- set items.lst = items.lst + [{'age_s': it['age_s']|int(0), 'base': it['base']|string, 'state': it['state']|string}] -%}
+              {%- set items.lst = items.lst + [{'age_s': it['vis'].get('sist_s', it['age_s'])|int(0), 'base': it['base']|string, 'state': it['state']|string, 'txt': it['vis'].get('sist_txt', '')}] -%}
             {%- endfor -%}
             {%- for it in (items.lst | sort(attribute='age_s', reverse=true)) -%}
               {%- set age_s = it.age_s -%}
@@ -1374,7 +1532,7 @@ action:
                 {%- set s = (age_s % 60) | int(0) -%}
                 {%- set age_txt = s|string ~ 's' -%}
               {%- endif -%}
-              {%- set ns.lines = ns.lines + ['- ' ~ base ~ ' | ' ~ age_txt] -%}
+              {%- set ns.lines = ns.lines + ['- ' ~ base ~ ' | ' ~ (it.txt or age_txt)] -%}
             {%- endfor -%}
             {{ ns.lines | join('\n') }}
 
@@ -1458,11 +1616,11 @@ action:
         variables:
           combined_message_signal: >-
             {% set parts = namespace(lines=[]) %}
-            {% set msg = namespace(signal_intro="Ikke sett siste " ~ (max_age_label | string) ~ ". (| Endret):") %}
+            {% set msg = namespace(signal_intro="Ikke sett siste " ~ (max_age_label | string) ~ " (| tid siden sist sett):") %}
             {% if (lang_offline_clean | trim) != '' %}
               {% if (offline_full_final | trim) != '' %}
                 {% set parts.lines = parts.lines + [
-                  "Ikke sett siste " ~ (threshold_label | string) ~ ". (| Endret):",
+                  "Ikke sett siste " ~ (threshold_label | string) ~ " (| tid siden sist sett):",
                   offline_full_final,
                   ""
                 ] %}
@@ -1549,7 +1707,7 @@ action:
 
       # Steg 11A – Sjekk om nylig-mistet skyldes HA-restart
       # all_offline_at_restart = true dersom alle nylig-offline enheter
-      # gikk offline innenfor 10 min av sist HA-oppstart.
+      # gikk offline innenfor 10 min av sist HA-oppstart, eller sist ble sett før den.
       - alias: "Steg 11A - Sjekk om nylig-mistet skyldes HA-restart"
         variables:
           all_offline_at_restart: >-
@@ -1564,7 +1722,8 @@ action:
               {%- set ns = namespace(all_match=true) -%}
               {%- for item in dbg -%}
                 {%- set age = item.winner_age_s | int(0) -%}
-                {%- if ((age - ha_start_age_s) | abs) > tol -%}
+                {%- set sist = item.sist_ts | default(0) | float(0) -%}
+                {%- if ((age - ha_start_age_s) | abs) > tol and not (0 < sist <= (ha_start_ts | float(0)) + tol) -%}
                   {%- set ns.all_match = false -%}
                 {%- endif -%}
               {%- endfor -%}
@@ -1670,7 +1829,9 @@ action:
             {% set parts = namespace(lines=[]) %}
             {% if (nylig_mistet_clean | trim) != '' %}
               {% set parts.lines = parts.lines + [
-                "Disse enhetene mistet signal siden forrige sjekk (terskel: " ~ (threshold_label | string) ~ "):",
+                ("Disse enhetene har ikke meldt seg etter at HA startet på nytt " ~ (ha_start_ts | float(0) | timestamp_custom('%d.%m. kl. %H:%M')) ~ " (| tid siden sist sett):")
+                  if all_offline_at_restart | bool(false) else
+                ("Disse enhetene har ikke meldt seg på over " ~ (threshold_label | string) ~ " (| tid siden sist sett):"),
                 nylig_mistet_clean,
                 ""
               ] %}
