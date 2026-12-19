@@ -156,6 +156,10 @@ Feil meldes når telleren når «antall på rad før feil».
 ## 8. Varsling
 
 - **Feil:** `🔔 <anlegg> feil - <navn>` med målt verdi og hva som bør sjekkes.
+- **Feil fra sprangkontrollen** har to avsnitt. Det første sier hva som er feil, det andre viser målingen:
+  - `Forventet effektendring uteble på hovedmåleren ved 2 koblinger på rad. Lasten trekker trolig ikke strøm, eller kontaktoren kobler ikke. Sjekk sikring, kontaktor og last.`
+  - `Siste måling, ved planlagt utkobling: 5900–6700 før og 6350–7800 etter. Forventet endring: ca. 2000 ned.`
+  - Koblingen er planlagt og er ikke en følge av feilen. Kontaktoren slås ikke av fordi sprangkontrollen melder feil.
 - **Påminnelse:** `🔔 <anlegg> feil (påminnelse) - <navn>` på faste ukedager så lenge feilen står. Lav spoleeffekt kommer bare med når den har stått i hele spoleforsinkelsen. Er spolen lav i et øyeblikk, venter sjekken på at den blir normal igjen. Spolen varsles også når lasten er OK, så en feil kan gi både spolevarsel og lastvarsel.
 - **OK igjen:** `✅ <anlegg> OK igjen - <navn>` (krever «Feil-hjelper»).
 - **Manuell kjøring:** `🔌 <anlegg> - Kontaktor (manuell kjøring)` med status og måleverdier.
@@ -240,6 +244,7 @@ use_blueprint:
 | 8-A til 8-C | `switch_delay_now_s`, `switch_needed_after_wait` | Ventetid i denne kjøringen, og om utgangen fortsatt skal kobles |
 | 8-D1 til 8-D8 | `step_before_1`–`4`, `step_after_1`–`3` | Hver avlesning av hovedmåleren |
 | 8-D10 til 8-D13 | `step_min_w`, `step_max_w`, `step_verdict`, `step_count_before`, `step_count_after`, `step_table` | Sikker og største mulige endring, dommen og telleren |
+| 8-D15-A | `step_fault_summary`, `step_fault_details`, `step_fault_message` | Varselteksten fra sprangkontrollen: hva som er feil, siste måling, og de to satt sammen |
 | 9–10 | `should_be_on`, `should_be_off`, `fault_now_*` | Ønsket tilstand og hvilke feil som står nå |
 | 11 | `monitor_table` | Én rad per sjekk: målt verdi mot grense |
 | 12 | `main_blocks_ok`, `ok_now` | Om kontaktoren er bekreftet OK |
@@ -261,6 +266,8 @@ use_blueprint:
 
 ### 10.6 Varsling og debug info
 
+Korte oppsummeringer av varslene (SMS og app-varsel) bruker bare første avsnitt i meldingen. Nye feiltekster skal derfor si hva som er feil i første avsnitt. Opplysninger som kan leses som en følge av feilen, f.eks. at kontaktoren ble slått av, skal stå i avsnitt to.
+
 Ingen egne debug-varsler. Feilsøking gjøres i sporloggen (Trace). Blueprintet lagrer de 30 siste kjøringene.
 
 | Spørsmål | Se på steg | Variabel |
@@ -268,6 +275,7 @@ Ingen egne debug-varsler. Feilsøking gjøres i sporloggen (Trace). Blueprintet 
 | Hvorfor kjørte den nå? | 2 | `trigger_text` |
 | Hvorfor ble utgangen koblet, eller ikke rørt? | 7 | `decision_text` |
 | Hva viste hovedmåleren før og etter kobling? | 8-D13 | `step_table` |
+| Hva sto i varselet fra sprangkontrollen? | 8-D15-A | `step_fault_message` |
 | Hva var målt, og hva var grensen? | 11 | `monitor_table` |
 | Hvorfor kom spolen med (eller ikke) i påminnelsen? | 13-C | `scheduled_coil_confirmed` |
 

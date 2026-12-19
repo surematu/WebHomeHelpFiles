@@ -33,7 +33,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_styring_overvaking.md
 
-    Blueprint versjon: 2026.12.02
+    Blueprint versjon: 2026.12.03
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_styring_overvaking.yaml
@@ -1066,11 +1066,19 @@ actions:
                   step_latch_configured: "{{ io_fault_latch is string and (io_fault_latch | trim) != '' }}"
                   step_latch_was_on: "{{ (io_fault_latch is string and (io_fault_latch | trim) != '') and is_state(io_fault_latch, 'on') }}"
                   step_should_notify: "{{ (pushover_destination | string | trim) != '' and (not step_latch_configured or not step_latch_was_on) }}"
-                  step_fault_message: >-
-                    Kontaktoren ble slått {{ step_direction | upper }}, men hovedmåleren endret seg ikke som forventet:
-                    fra {{ step_before_min }}–{{ step_before_max }} til {{ step_after_min }}–{{ step_after_max }}
-                    (kontaktorens last er ca. {{ io_main_expected }}). {{ step_count_after }} koblinger på rad uten sprang.
+                  # Første avsnitt sier bare hva som er feil. Det er dette avsnittet som brukes i
+                  # korte oppsummeringer (SMS og app-varsel). Retningen på koblingen står derfor i
+                  # avsnitt to: koblingen var planlagt og er ikke en følge av feilen.
+                  step_fault_summary: >-
+                    Forventet effektendring uteble på hovedmåleren ved {{ step_count_after }} {{ 'kobling' if (step_count_after | int(0)) == 1 else 'koblinger på rad' }}.
+                    Lasten trekker trolig ikke strøm, eller kontaktoren kobler ikke.
                     Sjekk sikring, kontaktor og last.
+                  step_fault_details: >-
+                    Siste måling, ved planlagt {{ 'innkobling' if step_direction == 'på' else 'utkobling' }}:
+                    {{ step_before_min }}–{{ step_before_max }} før og {{ step_after_min }}–{{ step_after_max }} etter.
+                    Forventet endring: ca. {{ io_main_expected }} {{ 'opp' if step_direction == 'på' else 'ned' }}.
+                  step_fault_message: >-
+                    {{ (step_fault_summary | trim) ~ '\n\n' ~ (step_fault_details | trim) }}
               - alias: Steg 8-D15-B – Slå på feil-hjelper (valgfri)
                 if:
                   - condition: template
@@ -1212,7 +1220,7 @@ actions:
         {% if fault_now_not_on %}{% set ns.l = ns.l + ['Kontaktoren skal være PÅ, men er ' ~ switch_state_text ~ '.'] %}{% endif %}
         {% if fault_now_not_off %}{% set ns.l = ns.l + ['Kontaktoren skal være AV, men er PÅ.'] %}{% endif %}
         {% if fault_now_main_low %}{% set ns.l = ns.l + ['Hovedmåleren viser ' ~ main_value ~ ', under kontaktorens egen last (grense ' ~ main_limit ~ ').'] %}{% endif %}
-        {% if fault_now_step %}{% set ns.l = ns.l + [main_fail_count ~ ' koblinger på rad uten sprang på hovedmåleren.'] %}{% endif %}
+        {% if fault_now_step %}{% set ns.l = ns.l + ['Forventet effektendring uteble på hovedmåleren ved ' ~ main_fail_count ~ (' kobling' if (main_fail_count | int(0)) == 1 else ' koblinger på rad') ~ '. Lasten trekker trolig ikke strøm, eller kontaktoren kobler ikke.'] %}{% endif %}
         {% if coil_low_for_lines %}{% set ns.l = ns.l + ['Lav spoleeffekt: ' ~ coil_value_for_lines ~ ' (grense ' ~ coil_limit ~ ')' ~ ((', under grensen i ' ~ io_coil_delay_min ~ ' min.') if scheduled_coil_confirmed else '.')] %}{% endif %}
         {% if fault_now_no_load %}{% set ns.l = ns.l + ['Ingen last nå: ' ~ power_value ~ ' (grense ' ~ no_load_limit ~ ').'] %}{% endif %}
         {% if fault_now_stuck %}{% set ns.l = ns.l + ['Kontaktoren er AV, men det måles last: ' ~ power_value ~ '.'] %}{% endif %}
