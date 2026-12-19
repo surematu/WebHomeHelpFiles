@@ -5,13 +5,15 @@ blueprint:
     sammen med «Kontaktor - Styring og overvåking», som er én robot per kurs. Robotene
     per kurs finner feilene og skriver dem i hver sin feiltekst-hjelper. Denne sender
     alle varslene. Den kan brukes med én kurs eller mange, og er lik for alle anlegg.
-    Lag én per anlegg: én for snøsmelting og én for tappevann.
+    Lag én per anlegg: f.eks. én for snøsmelting, én for tappevann og én for utelys.
 
     - Ny feil: varsles med en gang, også når en annen feil står fra før. Den nye feilen
       står først, og de som sto fra før står under.
     - Robot av: kursen meldes som «i manuell».
-    - Påminnelse: én samlet, annenhver dag kl. 09:00 (kan endres), med alle feil og
-      alle kurser i manuell. Varselet er synlig til neste påminnelse kommer.
+    - Påminnelse: én samlet, onsdager kl. 09:00 (kan endres), med alle feil og alle
+      kurser i manuell. Den sendes bare når minst én av dem har stått i 72 timer eller
+      mer. Er alt nyere, venter den til uka etter. Varselet er synlig til neste
+      påminnelse kommer.
     - OK igjen: når én kurs er i orden og andre fortsatt har feil.
     - Tilbake i normal drift: når alt er i orden.
     - Andre feil (valgfri): f.eks. kaldt varmtvann, varmepumpe, eller at automasjonen som
@@ -29,7 +31,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_fellesfeil.md
 
-    Blueprint versjon: 2026.12.01
+    Blueprint versjon: 2026.12.02
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_fellesfeil.yaml
@@ -81,7 +83,7 @@ blueprint:
           name: Feil sist varslet (input_datetime)
           description: >
             Hjelper med dato og tid (f.eks. «Tappevann - Feil sist varslet»). Brukes til å
-            regne ut neste påminnelse. 2000-01-01 00:00 betyr «ikke varslet».
+            se om ukas påminnelse er sendt. 2000-01-01 00:00 betyr «ikke varslet».
           selector:
             entity:
               domain: input_datetime
@@ -90,9 +92,9 @@ blueprint:
           name: Varslede feil (input_text)
           description: >
             Hjelper med maks 255 tegn (f.eks. «Tappevann - Varslede feil»). Husker hvilke
-            feil det er varslet om, så en ny feil oppdages og en gammel ikke varsles om
-            igjen, heller ikke etter omstart. Innholdet er korte koder, 6 tegn per feil,
-            og skal ikke endres for hånd. Plass til 42 feil samtidig.
+            feil det er varslet om og når de oppsto, så en ny feil oppdages og en gammel
+            ikke varsles om igjen, heller ikke etter omstart. Innholdet er korte koder,
+            9 tegn per feil, og skal ikke endres for hånd. Plass til 28 feil samtidig.
           selector:
             entity:
               domain: input_text
@@ -134,19 +136,25 @@ blueprint:
               step: 1
               mode: box
 
-        reminder_days:
-          name: Påminnelse – hvor ofte (dager)
+        reminder_weekdays:
+          name: Påminnelse – ukedag(er)
           description: >
-            Påminnelsen sendes så mange dager etter forrige varsel. 2 = annenhver dag.
-            Feil 1. januar kl. 13 gir påminnelse 3. og 5. januar.
-          default: 2
+            Dagene påminnelsen kan komme. Bruk de samme for alle anlegg, så påminnelsene
+            kommer samtidig.
+          default:
+            - wed
           selector:
-            number:
-              min: 1
-              max: 30
-              step: 1
-              unit_of_measurement: dager
-              mode: box
+            select:
+              multiple: true
+              mode: list
+              options:
+                - { label: Mandag, value: mon }
+                - { label: Tirsdag, value: tue }
+                - { label: Onsdag, value: wed }
+                - { label: Torsdag, value: thu }
+                - { label: Fredag, value: fri }
+                - { label: Lørdag, value: sat }
+                - { label: Søndag, value: sun }
 
         reminder_time:
           name: Påminnelse – klokkeslett
@@ -156,6 +164,22 @@ blueprint:
           default: "09:00:00"
           selector:
             time:
+
+        reminder_min_age_h:
+          name: Påminnelse – feilen må ha stått minst (timer)
+          description: >
+            Påminnelsen sendes bare når minst én feil (eller kurs i manuell) har stått så
+            lenge. 72 = en alarm mandag kveld gir ikke påminnelse onsdag samme uke, men
+            onsdagen etter. Står en eldre feil fortsatt, sendes påminnelsen likevel, og da
+            er alle feilene med. 0 = alltid.
+          default: 72
+          selector:
+            number:
+              min: 0
+              max: 336
+              step: 1
+              unit_of_measurement: timer
+              mode: box
 
         varsel_ved_manuell:
           name: Send varsel når en robot er slått av (manuell)
@@ -230,6 +254,7 @@ triggers:
 
   - trigger: time
     at: !input reminder_time
+    weekday: !input reminder_weekdays
     id: reminder
 
   - trigger: homeassistant
@@ -252,8 +277,9 @@ actions:
       io_notify_prefix: !input notify_prefix
       pushover_destination: !input pushover_destination
       pushover_priority: !input pushover_priority
-      io_reminder_days: !input reminder_days
+      io_reminder_weekdays: !input reminder_weekdays
       io_reminder_time: !input reminder_time
+      io_reminder_min_age_h: !input reminder_min_age_h
       io_varsel_ved_manuell: !input varsel_ved_manuell
       io_varsel_ved_ok: !input varsel_ved_ok
       io_varsel_ved_manuell_kjoring: !input varsel_ved_manuell_kjoring
@@ -269,7 +295,7 @@ actions:
           'robot_off': 'En robot for en kurs ble slått av',
           'robot_on': 'En robot for en kurs ble slått på',
           'other_fault': 'En av «Andre feil» slo inn eller er borte',
-          'reminder': 'Daglig sjekk av om det er tid for påminnelse',
+          'reminder': 'Sjekk av om det skal sendes påminnelse',
           'ha_start': 'Home Assistant startet',
           'automation_enabled': 'Automasjonen ble skrudd på',
           'manual_run': 'Kjørt manuelt'
@@ -361,20 +387,43 @@ actions:
         {% endfor %}
         {{ 'k' ~ (ns.c | unique | join('')) }}
 
-  - alias: Steg 8 – Hva er det varslet om fra før
+  # Minnet er «t» og 9 tegn per feil: de 6 tegnene fra steg 7, og 3 tegn for timen feilen ble
+  # varslet (36-tallsystemet, starter på nytt hvert femte år). Før 2026.12.02 var det «k» og
+  # 6 tegn uten tidspunkt. Da brukes «Feil sist varslet» som tidspunkt.
+  - alias: Steg 8 – Hva er det varslet om fra før, og når
     variables:
+      notified_ts: "{{ as_timestamp(states(io_fault_notified), 0) | float(0) }}"
+      was_notified: "{{ (notified_ts | float(0)) > as_timestamp('2000-01-02 00:00:00') }}"
       memory_raw: "{{ states(io_fault_memory) }}"
-      codes_before: >-
+      hour_now: "{{ ((as_timestamp(now()) / 3600) | round(0, 'ceil') | int) % 46656 }}"
+      faults_before: >-
         {% set m = states(io_fault_memory) %}
-        {% set m = m[1:] if m not in ['unknown', 'unavailable', ''] else '' %}
-        {% set ns = namespace(c=[]) %}
-        {% for i in range(0, m | length, 6) %}{% set ns.c = ns.c + ['#' ~ m[i:i + 6]] %}{% endfor %}
-        {{ ns.c }}
+        {% set m = m if m not in ['unknown', 'unavailable', ''] else 't' %}
+        {% set old_format = m[0] != 't' %}
+        {% set old_hour = ((((notified_ts | float(0)) if was_notified else as_timestamp(now())) / 3600) | round(0, 'ceil') | int) % 46656 %}
+        {% set n = 6 if old_format else 9 %}
+        {% set ns = namespace(f=[]) %}
+        {% for i in range(1, m | length, n) %}
+          {% set ns.f = ns.f + [{'kode': '#' ~ m[i:i + 6], 'time': old_hour if old_format else (m[i + 6:i + 9] | int(0, 36))}] %}
+        {% endfor %}
+        {{ ns.f }}
+      codes_before: "{{ faults_before | map(attribute='kode') | list }}"
       codes_now: >-
         {% set m = fault_codes[1:] %}
         {% set ns = namespace(c=[]) %}
         {% for i in range(0, m | length, 6) %}{% set ns.c = ns.c + ['#' ~ m[i:i + 6]] %}{% endfor %}
         {{ ns.c }}
+
+  # En feil som sto fra før beholder tidspunktet sitt. En ny feil får tidspunktet nå.
+  - alias: Steg 8-B – Når oppsto hver feil som står nå
+    variables:
+      faults_now: >-
+        {% set ns = namespace(f=[]) %}
+        {% for c in codes_now %}
+          {% set b = faults_before | selectattr('kode', 'eq', c) | list %}
+          {% set ns.f = ns.f + [{'kode': c, 'time': b[0].time if b | count > 0 else (hour_now | int(0))}] %}
+        {% endfor %}
+        {{ ns.f }}
 
   - alias: Steg 9 – Sammenlign – hva er nytt, hva står fra før, og hva er i orden igjen
     variables:
@@ -401,19 +450,49 @@ actions:
       cleared: "{{ rows_marked | selectattr('mot_forrige', 'eq', 'i orden igjen') | list }}"
       unknown_before: "{{ rows_marked | selectattr('mot_forrige', 'eq', 'ukjent, sto fra før') | list }}"
 
-  - alias: Steg 11 – Tidspunkter – forrige varsel og neste påminnelse
+  # Påminnelsen hører til et fast tidspunkt i uka (f.eks. onsdag kl. 09:00). Den sendes når
+  # det ikke er varslet siden forrige slike tidspunkt, og minst én feil var gammel nok da.
+  # Var Home Assistant nede da, sendes den ved neste kjøring.
+  - alias: Steg 11 – Tidspunkter – forrige og neste påminnelse
     variables:
-      notified_ts: "{{ as_timestamp(states(io_fault_notified), 0) | float(0) }}"
-      was_notified: "{{ (notified_ts | float(0)) > as_timestamp('2000-01-02 00:00:00') }}"
-      days_since_notified: >-
-        {{ (now().date() - ((notified_ts | float(0)) | as_datetime | as_local).date()).days if was_notified else 999 }}
-      reminder_due: "{{ now() >= today_at(io_reminder_time) and (days_since_notified | int(999)) >= (io_reminder_days | int(2)) }}"
-      next_reminder_ts: "{{ as_timestamp(today_at(io_reminder_time) + timedelta(days=(io_reminder_days | int(2)))) }}"
+      chosen_days: "{{ [io_reminder_weekdays] if io_reminder_weekdays is string else (io_reminder_weekdays or []) }}"
+      last_slot_ts: >-
+        {% set ns = namespace(t=0) %}
+        {% for d in range(0, 8) %}
+          {% set slot = today_at(io_reminder_time) - timedelta(days=d) %}
+          {% if ns.t == 0 and slot <= now() and ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'][slot.weekday()] in chosen_days %}{% set ns.t = as_timestamp(slot) %}{% endif %}
+        {% endfor %}
+        {{ ns.t }}
+      # Hvor lenge den eldste feilen hadde stått ved forrige faste tidspunkt. −1 = ingen feil.
+      oldest_age_at_slot_h: >-
+        {% set ns = namespace(a=-1) %}
+        {% for f in faults_now %}
+          {% set a = (((last_slot_ts | float(0)) / 3600 - f.time + 23328) % 46656) - 23328 %}
+          {% set ns.a = [ns.a, a] | max %}
+        {% endfor %}
+        {{ ns.a | round(1) }}
+      reminder_due: >-
+        {{ (last_slot_ts | float(0)) > 0 and (notified_ts | float(0)) < (last_slot_ts | float(0))
+           and (faults_now | count) > 0 and (oldest_age_at_slot_h | float(-1)) >= (io_reminder_min_age_h | float(72)) }}
+      # Første faste tidspunkt der minst én av feilene som står nå er gammel nok.
+      next_reminder_ts: >-
+        {% set ns = namespace(t=0) %}
+        {% for d in range(0, 29) %}
+          {% set slot = today_at(io_reminder_time) + timedelta(days=d) %}
+          {% if ns.t == 0 and slot > now() and ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'][slot.weekday()] in chosen_days %}
+            {% for f in faults_now %}
+              {% if ((as_timestamp(slot) / 3600 - f.time + 23328) % 46656) - 23328 >= (io_reminder_min_age_h | float(72)) %}{% set ns.t = as_timestamp(slot) %}{% endif %}
+            {% endfor %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.t }}
       next_reminder_text: >-
-        {% set d = (next_reminder_ts | float(0)) | as_datetime | as_local %}
-        {{ ['mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag', 'søndag'][d.weekday()] }} {{ d.day }}.{{ d.month }}. kl. {{ d.strftime('%H:%M') }}
-      # Varselet er synlig til neste påminnelse kommer. Hele minutter, i timer med desimaler.
-      alert_ttl_hours: "{{ (((next_reminder_ts | float(0)) - as_timestamp(now())) / 3600) | round(3) }}"
+        {% if (next_reminder_ts | float(0)) > 0 %}
+          {% set d = (next_reminder_ts | float(0)) | as_datetime | as_local %}
+          {{ ['mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag', 'søndag'][d.weekday()] }} {{ d.day }}.{{ d.month }}. kl. {{ d.strftime('%H:%M') }}
+        {% endif %}
+      # Varselet er synlig til neste påminnelse kommer (7 døgn hvis ingen ukedag er valgt).
+      alert_ttl_hours: "{{ (((next_reminder_ts | float(0)) - as_timestamp(now())) / 3600) | round(3) if (next_reminder_ts | float(0)) > 0 else 168 }}"
 
   - alias: Steg 12 – Avgjør hva som skal sendes
     variables:
@@ -427,6 +506,7 @@ actions:
         {{ trigger_text }}. Feil nå: {{ (new_faults + old_faults) | count }} ({{ new_faults | count }} nye).
         I manuell: {{ (new_manual + old_manual) | count }} ({{ new_manual | count }} nye). I orden igjen: {{ cleared | count }}.
         Forrige varsel: {{ ((notified_ts | float(0)) | timestamp_custom('%d.%m. kl. %H:%M')) if was_notified else 'ingen' }}.
+        {{ ('Neste påminnelse: ' ~ (next_reminder_text | trim) ~ '.') if (next_reminder_text | trim) != '' else '' }}
         → {% if send_new %}varsel om ny feil{% elif send_reminder %}påminnelse{% elif not send_ok %}ingen varsel{% endif %}{{ (' og ' if send_new or send_reminder else '') ~ ('tilbake i normal drift' if all_ok else 'OK igjen') if send_ok else '' }}.
 
   - alias: Steg 13 – Tekst – linjer til varselet
@@ -438,7 +518,7 @@ actions:
       names_old_manual: "{{ old_manual | map(attribute='navn') | join(', ') }}"
       names_cleared: "{{ cleared | map(attribute='navn') | join(', ') }}"
       names_still: "{{ (new_faults + old_faults) | map(attribute='navn') | join(', ') }}"
-      reminder_line: "Neste påminnelse: {{ next_reminder_text | trim }} hvis feilen står."
+      reminder_line: "{{ ('Neste påminnelse: ' ~ (next_reminder_text | trim) ~ ' hvis feilen står.') if (next_reminder_text | trim) != '' else 'Det sendes ingen påminnelse.' }}"
 
   # Første avsnitt er det korte oppsummeringer (SMS og app-varsel) bruker. Det skal bare
   # handle om det som er nytt.
@@ -451,7 +531,7 @@ actions:
         variables:
           new_title: "{{ '🔔 ' ~ notify_prefix ~ (' - Fellesfeil' if (new_faults | count) > 0 else ' - I manuell') }}"
           manual_sentence: >-
-            {{ names_new_manual }} er i manuell. {{ 'Roboten er slått av, så kursen styres og overvåkes ikke.' if (new_manual | count) == 1 else 'Robotene er slått av, så kursene styres og overvåkes ikke.' }}
+            {{ names_new_manual }} er i manuell. {{ 'Roboten er slått av, så den styrer og overvåker ikke kursen.' if (new_manual | count) == 1 else 'Robotene er slått av, så de styrer og overvåker ikke kursene.' }}
           new_paragraph: >-
             {% if (new_faults | count) == 1 %}
               Ny feil på {{ new_faults[0].navn }}: {{ new_faults[0].tekst }}.
@@ -564,13 +644,17 @@ actions:
 
   # Lagres etter at varselet er sendt, så en feil ved sending ikke gjør at varselet uteblir.
   # Koder for kurser med ukjent status beholdes.
-  - alias: Steg 19 – Husk hvilke feil det er varslet om
+  - alias: Steg 19 – Husk hvilke feil det er varslet om, og når de oppsto
     variables:
       memory_after: >-
         {% set keep_h = unknown_before | map(attribute='id') | map('md5') | map('truncate', 4, True, '', 0) | list %}
-        {% set ns = namespace(c=codes_now) %}
-        {% for c in codes_before if c[1:5] in keep_h %}{% set ns.c = ns.c + [c] %}{% endfor %}
-        {{ ('k' ~ (ns.c | unique | join('') | replace('#', '')))[:253] }}
+        {% set a = '0123456789abcdefghijklmnopqrstuvwxyz' %}
+        {% set ns = namespace(m='t') %}
+        {% for f in faults_now + (faults_before | rejectattr('kode', 'in', codes_now) | list) if f.kode in codes_now or f.kode[1:5] in keep_h %}
+          {% set h = f.time | int(0) %}
+          {% set ns.m = ns.m ~ f.kode[1:] ~ a[h // 1296] ~ a[(h // 36) % 36] ~ a[h % 36] %}
+        {% endfor %}
+        {{ ns.m[:253] }}
 
   - alias: Steg 19-B – Lagre hvis det er endret
     if:

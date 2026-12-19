@@ -51,7 +51,7 @@
 # alle trykk er satt til å åpne info (more-info / none). Et trykk kan derfor
 # ikke slå av en kontaktor ved et uhell.
 #
-# Versjon: 2026.12.02
+# Versjon: 2026.12.03
 
 views:
   # ===========================================================================
@@ -607,7 +607,7 @@ views:
             content: |-
               Varmtvann og varmepumpe avgjøres i mal-hjelperne **Tappevann - RS50-54 Varmtvann** og **Tappevann - RS50-54 Varmepumpe**. Grensen står i malen, og hvor lenge den må stå står under «Forsinkelse på» (avanserte innstillinger).
 
-              De gjør tavla til Problem, står i Fellesfeil årsak og i «Andre feil» i **Tappevann - Robot**. Den sender alarm, påminnelse annenhver dag kl. 09:00 og «OK igjen». Det er ingen egen automasjon for dette.
+              De gjør tavla til Problem, står i Fellesfeil årsak og i «Andre feil» i **Tappevann - Robot**. Den sender alarm, påminnelse onsdager kl. 09:00 og «OK igjen». Det er ingen egen automasjon for dette.
 
   # ===========================================================================
   # 4. ADMIN INFO (bare admin)
@@ -731,7 +731,7 @@ views:
             content: |-
               Hver kontaktor overvåkes av sin egen robot fra blueprinten **Kontaktor - Styring og overvåking** ([dokumentasjon](https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_styring_overvaking.md)). Den finner feilen og skriver den i feilteksten, som vises under berederen. Den varsler bare selv når Tappevann - Robot er av. Grenser justeres i roboten for kontaktoren.
 
-              **Tappevann - Robot** ([Kontaktor - Fellesfeil varsel](https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_fellesfeil.md)) sender alle varslene: ny feil med en gang, robot som er slått av («i manuell»), varmtvann- og varmepumpefeil («Andre feil»), én samlet påminnelse annenhver dag kl. 09:00, «OK igjen» og «Tilbake i normal drift».
+              **Tappevann - Robot** ([Kontaktor - Fellesfeil varsel](https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_fellesfeil.md)) sender alle varslene: ny feil med en gang, robot som er slått av («i manuell»), varmtvann- og varmepumpefeil («Andre feil»), én samlet påminnelse onsdager kl. 09:00, «OK igjen» og «Tilbake i normal drift».
 
               En kontaktor teller som feil når feil-hjelperen er PÅ eller roboten er AV. Feil-hjelperen og feilteksten rettes av roboten når kontaktoren er målt i orden igjen. Skal en feil fjernes for hånd: slå AV feil-hjelperen og sett feilteksten til «OK».
 
