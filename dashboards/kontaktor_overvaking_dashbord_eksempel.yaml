@@ -36,7 +36,7 @@
 #   3. Hjemsiden: lang knapp med farge og tekst, se «HJEMSIDE» nederst i fila.
 #
 # Egendefinerte kort (HACS):
-#   - Bubble Card   brukes for kontaktorene, admin-kortene og hjemsideknappen (testet med 3.2.0)
+#   - Bubble Card   brukes for tavleknappene, kontaktorene, admin-kortene og hjemsideknappen (testet med 3.2.0)
 #
 # Under testing ved siden av en gammel side: legg visningene inn som undersider
 # (`subview: true`) med `visible: [{user: <bruker-ID>}]` og en knapp fra den
@@ -51,7 +51,7 @@
 # alle trykk er satt til å åpne info (more-info / none). Et trykk kan derfor
 # ikke slå av en kontaktor ved et uhell.
 #
-# Versjon: 2026.12.01
+# Versjon: 2026.12.02
 
 views:
   # ===========================================================================
@@ -151,51 +151,131 @@ views:
 
           # Én tavleknapp = fire kort med synlighet: I drift (grønn), Avvik eller
           # Under sjekk (gul), Problem (rød), Ikke overvåket (grå). Kopieres per tavle.
-          # Standardkortene kan ikke bytte farge etter tekst-tilstand, derfor fire kort.
-          - type: tile
+          # Temperaturen ut av berederne står til høyre i samme kort.
+          - type: custom:bubble-card
+            card_type: button
+            button_type: state
+            scrolling_effect: false
             entity: sensor.tappevann_rs50_54_status        # TILPASS
             name: RS50-54                                  # TILPASS
             icon: mdi:water-boiler
-            color: green
-            vertical: false
+            show_state: true
             tap_action: {action: navigate, navigation_path: /dashboard-tappevann/rs50-54}        # TILPASS
-            icon_tap_action: {action: navigate, navigation_path: /dashboard-tappevann/rs50-54}   # TILPASS
+            button_action:
+              tap_action: {action: navigate, navigation_path: /dashboard-tappevann/rs50-54}      # TILPASS
+              double_tap_action: {action: none}
+              hold_action: {action: none}
+            sub_button:
+              main:
+                - entity: sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_rs52_434_002_rt401   # TILPASS: temperatur ut av berederne
+                  name: Turtemperatur varmtvann
+                  icon: mdi:thermometer-water
+                  show_icon: true
+                  show_name: false
+                  show_state: true
+                  show_background: true
+                  tap_action: {action: navigate, navigation_path: /dashboard-tappevann/rs50-54}   # TILPASS
+              bottom: []
+            styles: |-
+              .bubble-icon-container { background-color: color-mix(in srgb, var(--success-color, #43a047) 20%, transparent) !important; }
+              .bubble-icon { color: var(--success-color, #43a047) !important; opacity: 1 !important; }
+              .bubble-sub-button-1 { background-color: var(--card-background-color, white) !important; }
             grid_options: {columns: 12, rows: 1}
             visibility:
               - {condition: state, entity: sensor.tappevann_rs50_54_status, state: I drift}
-          - type: tile
+          - type: custom:bubble-card
+            card_type: button
+            button_type: state
+            scrolling_effect: false
             entity: sensor.tappevann_rs50_54_status
             name: RS50-54
             icon: mdi:alert-circle
-            color: amber
-            vertical: false
+            show_state: true
             tap_action: {action: navigate, navigation_path: /dashboard-tappevann/rs50-54}
-            icon_tap_action: {action: navigate, navigation_path: /dashboard-tappevann/rs50-54}
+            button_action:
+              tap_action: {action: navigate, navigation_path: /dashboard-tappevann/rs50-54}
+              double_tap_action: {action: none}
+              hold_action: {action: none}
+            sub_button:
+              main:
+                - entity: sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_rs52_434_002_rt401
+                  name: Turtemperatur varmtvann
+                  icon: mdi:thermometer-water
+                  show_icon: true
+                  show_name: false
+                  show_state: true
+                  show_background: true
+                  tap_action: {action: navigate, navigation_path: /dashboard-tappevann/rs50-54}
+              bottom: []
+            styles: |-
+              .bubble-icon-container { background-color: color-mix(in srgb, var(--warning-color, #ffa600) 20%, transparent) !important; }
+              .bubble-icon { color: var(--warning-color, #ffa600) !important; opacity: 1 !important; }
+              .bubble-sub-button-1 { background-color: var(--card-background-color, white) !important; }
             grid_options: {columns: 12, rows: 1}
             visibility:
               - condition: or
                 conditions:
                   - {condition: state, entity: sensor.tappevann_rs50_54_status, state: Avvik}
                   - {condition: state, entity: sensor.tappevann_rs50_54_status, state: Under sjekk}
-          - type: tile
+          - type: custom:bubble-card
+            card_type: button
+            button_type: state
+            scrolling_effect: false
             entity: sensor.tappevann_rs50_54_status
             name: RS50-54
             icon: mdi:bell-alert
-            color: red
-            vertical: false
+            show_state: true
             tap_action: {action: navigate, navigation_path: /dashboard-tappevann/rs50-54}
-            icon_tap_action: {action: navigate, navigation_path: /dashboard-tappevann/rs50-54}
+            button_action:
+              tap_action: {action: navigate, navigation_path: /dashboard-tappevann/rs50-54}
+              double_tap_action: {action: none}
+              hold_action: {action: none}
+            sub_button:
+              main:
+                - entity: sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_rs52_434_002_rt401
+                  name: Turtemperatur varmtvann
+                  icon: mdi:thermometer-water
+                  show_icon: true
+                  show_name: false
+                  show_state: true
+                  show_background: true
+                  tap_action: {action: navigate, navigation_path: /dashboard-tappevann/rs50-54}
+              bottom: []
+            styles: |-
+              .bubble-icon-container { background-color: color-mix(in srgb, var(--error-color, #db4437) 20%, transparent) !important; }
+              .bubble-icon { color: var(--error-color, #db4437) !important; opacity: 1 !important; }
+              .bubble-sub-button-1 { background-color: var(--card-background-color, white) !important; }
             grid_options: {columns: 12, rows: 1}
             visibility:
               - {condition: state, entity: sensor.tappevann_rs50_54_status, state: Problem}
-          - type: tile
+          - type: custom:bubble-card
+            card_type: button
+            button_type: state
+            scrolling_effect: false
             entity: sensor.tappevann_rs50_54_status
             name: RS50-54
             icon: mdi:water-boiler-off
-            color: grey
-            vertical: false
+            show_state: true
             tap_action: {action: navigate, navigation_path: /dashboard-tappevann/rs50-54}
-            icon_tap_action: {action: navigate, navigation_path: /dashboard-tappevann/rs50-54}
+            button_action:
+              tap_action: {action: navigate, navigation_path: /dashboard-tappevann/rs50-54}
+              double_tap_action: {action: none}
+              hold_action: {action: none}
+            sub_button:
+              main:
+                - entity: sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_rs52_434_002_rt401
+                  name: Turtemperatur varmtvann
+                  icon: mdi:thermometer-water
+                  show_icon: true
+                  show_name: false
+                  show_state: true
+                  show_background: true
+                  tap_action: {action: navigate, navigation_path: /dashboard-tappevann/rs50-54}
+              bottom: []
+            styles: |-
+              .bubble-icon-container { background-color: color-mix(in srgb, var(--disabled-color, #9e9e9e) 20%, transparent) !important; }
+              .bubble-icon { color: var(--disabled-color, #9e9e9e) !important; opacity: 1 !important; }
+              .bubble-sub-button-1 { background-color: var(--card-background-color, white) !important; }
             grid_options: {columns: 12, rows: 1}
             visibility:
               - {condition: state, entity: sensor.tappevann_rs50_54_status, state: Ikke overvåket}

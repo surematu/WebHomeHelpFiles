@@ -6,7 +6,7 @@ Oppskriften er skrevet slik at den kan følges både for hånd og av en AI-assis
 
 I eksemplene står **«Tappevann»** for anlegget og **«RS50-54»** for en tavle. Bytt med anleggets egne navn.
 
-Versjon: 2026.12.01
+Versjon: 2026.12.02
 
 ## 1. Hva løsningen består av
 
@@ -236,7 +236,7 @@ Valg som er gjort, og som bør beholdes for at anleggene skal se like ut:
 | Underknapper | Last, spole, rød bjelle (bare ved feil), robot. `.bubble-sub-button-3` rød | Feil vises bare når den står |
 | Feilboks under kontaktorkortet | Markdown med `ha-alert`: rød med feilteksten ved feil, gul «I manuell» når roboten er av. Skjult ellers (`visibility`) | Hva som er feil står ved kontaktoren det gjelder |
 | Statustekster | Tre markdown-kort med `ha-alert`: success (grønn), warning (gul), error (rød) | Samme farger som z - System (nettverk) |
-| Tavle-fliser | Fire `tile`-kort med `visibility`: grønn, gul (`or` for Avvik og Under sjekk), rød, grå | Standardkort kan ikke bytte farge etter tekst-tilstand |
+| Tavleknapper | Fire Bubble Card med `visibility`: grønn, gul (`or` for Avvik og Under sjekk), rød, grå. Temperaturen ut av berederne til høyre i samme kort | Status og temperatur står samlet |
 | Hjemsideknapp | Bubble Card med `styles` som setter bakgrunn og ikon etter `<Anlegg> - Status`, `rows: 1.719` | Gul brukes også på hjemsiden, så det synes at noe er under sjekk |
 | Graf over last | `statistics-graph` med 5-minutters snitt | En vanlig historikkgraf av lastsensorer som oppdateres hvert par sekund henter over en million punkter per visning |
 | Admin | Admin info og egen admin-side per tavle, knapper bare for admin | Brukeren ser bare det som er relevant |
