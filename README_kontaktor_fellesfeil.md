@@ -48,6 +48,9 @@ Nei. Roboten husker hva den har varslet om.
 **Alarmen kom søndag kveld. Hvorfor kom det ingen påminnelse onsdag?**
 Feilen var under 72 timer gammel, og du har nylig fått varselet. Påminnelsen kommer onsdagen etter hvis feilen står.
 
+**En kurs er defekt og skal stå av lenge. Må den være med i hver påminnelse?**
+Nei. Slå på «Ute av drift» for kursen. Da varsles den ikke, og den er ikke med i påminnelsen. Den vises på dashbordet, og nevnes i «Tilbake i normal drift».
+
 **Hvorfor forsvinner ikke «mangler last» når snøsmeltingen stopper?**
 En varmekabel som ikke trekker strøm, er like ødelagt når den er slått av. Feilen står til kursen har vært på og lasten er målt i orden.
 
@@ -80,7 +83,7 @@ Da sier tittelen hva det gjelder, «Tilbake i normal drift» gjelder bare det en
 | Innstilling | Standard | Forklaring |
 |---|---:|---|
 | Pushover destination (valgfri) | pushover | Trengs normalt ikke å justeres. Ved flere ulike grupper kan denne justeres slik at den blir sendt ulikt. |
-| Pushover priority | 1 | −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd), 1 (Høy prioritet, rødt varsel, omgår stilleperiode), 2 (nødvarsel som gjentas til det bekreftes). Gjelder ny feil, påminnelse og «Tilbake i normal drift». «OK igjen» for én kurs og «ikke nådd full last» sendes med 0 |
+| Pushover priority | 1 | −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd), 1 (Høy prioritet, rødt varsel, omgår stilleperiode), 2 (nødvarsel som gjentas til det bekreftes). Gjelder ny feil, påminnelse og «Tilbake i normal drift». «OK igjen» for én kurs, «ikke nådd full last» og «måling mangler» sendes med 0 |
 | Påminnelse – ukedag(er) | onsdag | Dagene påminnelsen kan komme. Bruk de samme for alle anlegg |
 | Påminnelse – klokkeslett | 09:00 | Bruk det samme for alle anlegg, så de kommer samtidig |
 | Påminnelse – feilen må ha stått minst (timer) | 72 | Påminnelsen sendes bare når minst én feil (eller kurs i manuell) har stått så lenge. 0 = alltid |
@@ -157,7 +160,7 @@ Neste påminnelse: …
 
 - Navn på automasjonen: «<Anlegg> - Robot», f.eks. «Snøsmelt - Robot», «Tappevann - Robot» og «Utelys - Robot».
 - Navnet i varselet er navnet på feiltekst-hjelperen uten «Feiltekst». «(+RS60=433.001-XO01.1)» forkortes til «(RS60)».
-- På dashbordet vises feilteksten i en rød boks under kursen, og «I manuell» i en gul boks. Se eksempel-dashbordene.
+- På dashbordet vises feilteksten i en rød boks under kursen, «I manuell» i en gul boks og «Ute av drift» i en blå boks. Se eksempel-dashbordene.
 - For snøsmelting: slå av «Send varsel ved feil» i «Snøsmelt - Hent data». Ellers varsles det dobbelt.
 
 ## 10. Avansert
@@ -203,6 +206,8 @@ I hver robot per kurs:
 
 **Innlegging uten at noen får varsel:** sett `pushover_destination: ""` i fellesroboten. Koble robotene, skru hver av dem av og på én gang, og vent til «Varslede feil» er fylt ut. Ta så bort `pushover_destination`. Feil som sto fra før, kommer da først i neste påminnelse.
 
+**Kurs ute av drift (valgfri):** lag `input_boolean.<bryter-ID uten switch.>_ute_av_drift` og velg den som «Ute av drift» i roboten for kursen. Fellesroboten finner den på navnet.
+
 **Andre feil med forklaring:** lag en sensor som heter det samme som feilsensoren med «tekst» bak, f.eks. `binary_sensor.tappevann_rs50_54_varmepumpe_feil` → `sensor.tappevann_rs50_54_varmepumpe_feiltekst`. Mangler den, står det «Har feil». Eksempler ligger i [packages/kontaktor_overvaking_status_eksempel.yaml](./packages/kontaktor_overvaking_status_eksempel.yaml) og [packages/snosmelt_fellesfeil_eksempel.yaml](./packages/snosmelt_fellesfeil_eksempel.yaml).
 
 ### 10.3 Relevante automasjoner og script
@@ -219,7 +224,7 @@ I hver robot per kurs:
 |---|---|---|
 | 2 | `trigger_id`, `trigger_text`, `trigger_entity` | Hvorfor den kjørte |
 | 3 | `trigger_age_s`, `collect_s` | Hvor gammel endringen er, og hvor lenge kjøringen venter for å samle feil |
-| 5 | `circuit_table` | Én rad per kurs: navn, status (feil, manuell, ok, ukjent) og feiltekst |
+| 5 | `circuit_table` | Én rad per kurs: navn, status (feil, manuell, ute, ok, ukjent) og feiltekst |
 | 6 | `other_table` | Det samme for andre feil |
 | 7 | `fault_codes` | Kode per feil som står nå: 4 tegn for kursen og 2 for typen feil (`mm` = manuell) |
 | 8 | `faults_before`, `codes_before`, `codes_now` | Det som er varslet, med tidspunkt, og det som står nå |
@@ -239,7 +244,9 @@ I hver robot per kurs:
 | «Ingen kontakt med reléet» blir til «er av» | Samme type feil, ikke nytt varsel |
 | Lav spole i tillegg til manglende last | To typer feil på samme kurs. Den andre varsles også |
 | Pushover-scriptet feiler | Feilen lagres ikke som varslet, og prøves igjen ved neste kjøring |
-| Fellesroboten er av | Robotene per kurs varsler selv |
+| Fellesroboten er av | Robotene per kurs varsler selv. «WebHome (WatchDog)» skrur den på igjen etter 10 minutter og varsler om det, når den står i listen der |
+| En kurs settes ute av drift mens den har feil | Feilen fjernes uten «OK igjen» |
+| En kurs er ute av drift og roboten er av | Regnes som ute av drift, ikke «i manuell» |
 | Over 28 feil samtidig | Det er ikke plass til flere i «Varslede feil». De som ikke får plass, kan bli varslet flere ganger |
 | Home Assistant er nede onsdag kl. 09:00 | Påminnelsen sendes når den er oppe igjen |
 | Ny feil akkurat kl. 09:00 | Ett varsel med både den nye og de gamle, ikke påminnelse i tillegg |
@@ -257,7 +264,12 @@ Testet 19.12.2026 i en egen Home Assistant (2026.10.4) med prøve-entiteter og f
 
 I drift fra 19.12.2026 på to anlegg: ett med én snøsmeltkurs, og ett med 11 kurser for tappevann, 15 for snøsmelt og én for utelys. Ny feil og «i manuell» er sett i drift. Påminnelsen er ikke sett i drift ennå.
 
-### 10.8 Endret i 2026.12.02 (fra 2026.12.01)
+### 10.8 Endret i 2026.12.03 (fra 2026.12.02)
+
+- Kurser med `input_boolean.<bryter-ID>_ute_av_drift` PÅ varsles ikke.
+- «Måling mangler» sendes med prioritet 0.
+
+### 10.9 Endret i 2026.12.02 (fra 2026.12.01)
 
 | Før | Nå |
 |---|---|
@@ -265,7 +277,7 @@ I drift fra 19.12.2026 på to anlegg: ett med én snøsmeltkurs, og ett med 11 k
 | `reminder_days` | Utgått. Erstattet av `reminder_weekdays` og `reminder_min_age_h` |
 | «Varslede feil»: «k» og 6 tegn per feil | «t» og 9 tegn per feil, med tidspunkt. Gammelt innhold leses og skrives om av seg selv. «Feil sist varslet» brukes da som tidspunkt |
 
-### 10.9 Endret i 2026.12.01 (fra 2026.12.00)
+### 10.10 Endret i 2026.12.01 (fra 2026.12.00)
 
 | Før | Nå |
 |---|---|

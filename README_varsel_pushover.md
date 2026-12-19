@@ -63,7 +63,7 @@ Ja. Levetiden rundes opp til hele timer, og det samme tallet sendes til Pushover
 Scriptet bygger en komplett Pushover-melding og sender den:
 
 1. **Tittel:** Bygges som `<name> - <tittel>` (f.eks. «WebHome - KWh-grense»)
-2. **TTL-suffiks:** Levetiden rundes opp til hele timer (hele minutter under én time). Tallet sendes til Pushover, og den samme levetiden skrives nederst i meldingen: «(forsvinner om 2 dager)», «(forsvinner om 47 timer)» eller «(forsvinner om 30 minutter)». Dager brukes bare når det går opp i hele dager. Nødvarsel (prioritet 2) får ingen slik tekst, for der ser Pushover bort fra levetiden
+2. **TTL-suffiks:** Levetiden rundes opp til hele timer (hele minutter under én time). Tallet sendes til Pushover, og den samme levetiden skrives nederst i meldingen: «(forsvinner om 2 dager)», «(forsvinner om 8 dager og 12 timer)», «(forsvinner om 6 timer)» eller «(forsvinner om 30 minutter)». Nødvarsel (prioritet 2) får ingen slik tekst, for der ser Pushover bort fra levetiden
 3. **URL/URL-title:** Brukes slik det er sendt inn. Hvis ikke sendt, brukes en fallback basert på `name`
 4. **Routing:** `destination == pushover_diverse` → sender til `notify.pushover_diverse`, ellers → `notify.pushover`
 5. **Parallell kjøring:** Scriptet kan kjøre opptil 10 samtidige instanser
@@ -106,7 +106,7 @@ Alle automasjoner i WebHome-oppsettet bruker dette scriptet for utsending av Pus
 | call_ttl_seconds_legacy | Input TTL i sekunder (`ttl`, deprecated), brukes kun hvis `ttl_hours` ikke er satt |
 | call_ttl_seconds | TTL omregnet til sekunder (fra timer × 3600, eller direkte fra sekunder) |
 | pushover_ttl_seconds | Levetiden rundet opp til hele timer eller minutter. Dette tallet sendes til Pushover |
-| ttl_sufix | Den samme levetiden som tekst (min/timer/dager). Formen «forsvinner om N dager/timer/minutter» må ikke endres uten at varselvakt i WebHome-portalen endres samtidig |
+| ttl_sufix | Den samme levetiden som tekst (min/timer/dager). Formen «forsvinner om N dager (og N timer)», «N timer» eller «N minutter» må ikke endres uten at varselvakt i WebHome-portalen endres samtidig |
 
 ### 10.5 Feilhåndtering
 

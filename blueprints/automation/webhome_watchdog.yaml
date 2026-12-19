@@ -13,6 +13,9 @@ blueprint:
       minutter (standard 10).
     - Alt. 3 Cloudflare-tunnel: tillegget Cloudflared startes når det ikke har
       kjørt på valgt antall minutter (standard 10).
+    - Alt. 4 Automasjoner: automasjoner som alltid skal være på, f.eks. fellesrobotene
+      fra «Kontaktor - Fellesfeil varsel», skrus PÅ igjen når de har stått av på valgt
+      antall minutter (standard 10). Det varsles om at de var av og er skrudd på igjen.
 
     Automasjonen kjører bare når noe er galt, pluss ved oppstart av Home Assistant
     og en sikkerhetssjekk én gang i timen. Hvert alternativ er sin egen blokk, så
@@ -23,7 +26,8 @@ blueprint:
     plass. Ingen andre utløsere slipper til mens den venter.
 
     Skal en termostat stå av med vilje, legg den i «Climate som holdes utenfor»
-    eller skru av denne automasjonen.
+    eller skru av denne automasjonen. Skal en automasjon i alt. 4 stå av, ta den ut
+    av listen først.
 
     Forutsetter scriptet script.varsel_pushover_send_melding_webhome for varsling,
     og at «Running»-sensoren for Tailscale og Cloudflared er aktivert (de er
@@ -32,7 +36,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_webhome_watchdog.md
 
-    Blueprint versjon: 2026.11.02
+    Blueprint versjon: 2026.12.00
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/webhome_watchdog.yaml
@@ -167,6 +171,34 @@ blueprint:
           selector:
             text:
 
+    automasjoner:
+      name: Alt. 4 Automasjoner som alltid skal være på
+      icon: mdi:robot
+      input:
+        automasjoner_liste:
+          name: Automasjoner (valgfri)
+          description: >
+            Automasjoner som skal skrus PÅ igjen når de står av, f.eks. «Snøsmelt -
+            Robot», «Tappevann - Robot» og «Utelys - Fellesrobot». Ikke legg inn robotene
+            per kurs: de skrus av med vilje når en kurs kjøres for hånd. Tom = ikke i bruk.
+          default: []
+          selector:
+            entity:
+              multiple: true
+              domain: automation
+
+        automasjoner_minutter:
+          name: Automasjonen må ha stått av i (minutter)
+          description: Hvor lenge en automasjon må ha vært AV før den skrus PÅ igjen.
+          default: 10
+          selector:
+            number:
+              min: 1
+              max: 120
+              step: 1
+              unit_of_measurement: min
+              mode: box
+
     oppstart:
       name: Oppstart
       icon: mdi:restart
@@ -195,8 +227,8 @@ blueprint:
         send_varsel:
           name: Send varsel når watchdogen griper inn
           description: >
-            Sender Pushover når en climate er skrudd på igjen, eller Tailscale eller
-            Cloudflared er startet.
+            Sender Pushover når en climate eller automasjon er skrudd på igjen, eller
+            Tailscale eller Cloudflared er startet.
           default: true
           selector:
             boolean:
@@ -288,6 +320,24 @@ triggers:
     for:
       minutes: !input cloudflare_minutter
 
+  # Alt. 4: en automasjon som alltid skal være på, har stått AV i valgt antall minutter.
+  - trigger: state
+    id: automasjoner
+    alias: En automasjon har stått av
+    entity_id: !input automasjoner_liste
+    to: "off"
+    for:
+      minutes: !input automasjoner_minutter
+
+  # … eller er utilgjengelig (feil i oppsettet). Den kan ikke skrus på, men det varsles.
+  - trigger: state
+    id: automasjoner_utilgjengelig
+    alias: En automasjon har vært utilgjengelig
+    entity_id: !input automasjoner_liste
+    to: "unavailable"
+    for:
+      minutes: !input automasjoner_minutter
+
   # Sikkerhetssjekk én gang i timen, i tilfelle et forsøk har feilet.
   - trigger: time_pattern
     id: sikkerhetssjekk
@@ -339,11 +389,22 @@ variables:
        and is_state(io_cloudflare_sensor, 'off')
        and (now() - states[io_cloudflare_sensor].last_changed).total_seconds()
            >= (io_cloudflare_minutter | float(10)) * 60 }}
+  io_automasjoner: !input automasjoner_liste
+  io_automasjoner_minutter: !input automasjoner_minutter
+  automasjoner_av: >-
+    {% set ns = namespace(l=[]) %}
+    {% for e in ([io_automasjoner] if io_automasjoner is string else (io_automasjoner or [])) if states[e] is not none and is_state(e, 'off')
+         and (now() - states[e].last_changed).total_seconds() >= (io_automasjoner_minutter | float(10)) * 60 - 5 %}
+      {% set ns.l = ns.l + [e] %}
+    {% endfor %}
+    {{ ns.l }}
+  # Varsles bare når den blir utilgjengelig, ikke ved hver sikkerhetssjekk.
+  automasjon_utilgjengelig: "{{ trigger.entity_id if trigger is defined and trigger is not none and trigger.id is defined and trigger.id == 'automasjoner_utilgjengelig' else '' }}"
 
 conditions:
-  - alias: Noe er galt (en climate er av, eller Tailscale eller Cloudflared har stått av lenge nok), eller Home Assistant har nettopp startet
+  - alias: Noe er galt (en climate eller automasjon er av, eller Tailscale eller Cloudflared har stått av lenge nok), eller Home Assistant har nettopp startet
     condition: template
-    value_template: "{{ er_oppstart or climate_av | count > 0 or tailscale_av or cloudflare_av }}"
+    value_template: "{{ er_oppstart or climate_av | count > 0 or tailscale_av or cloudflare_av or automasjoner_av | count > 0 or automasjon_utilgjengelig != '' }}"
 
 actions:
   - alias: Steg 1 – Les innstillinger fra blueprint
@@ -394,6 +455,13 @@ actions:
            and is_state(io_cloudflare_sensor, 'off')
            and (now() - states[io_cloudflare_sensor].last_changed).total_seconds()
                >= (io_cloudflare_minutter | float(10)) * 60 }}
+      automasjoner_av_funnet: >-
+        {% set ns = namespace(l=[]) %}
+        {% for e in ([io_automasjoner] if io_automasjoner is string else (io_automasjoner or [])) if states[e] is not none and is_state(e, 'off')
+             and (now() - states[e].last_changed).total_seconds() >= (io_automasjoner_minutter | float(10)) * 60 - 5 %}
+          {% set ns.l = ns.l + [e] %}
+        {% endfor %}
+        {{ ns.l }}
 
   - alias: Steg 4 – Alt. 1 – Climate er av
     if:
@@ -510,7 +578,59 @@ actions:
               priority: "{{ pushover_priority | int(0) }}"
               ttl_hours: "{{ pushover_ttl_hours | int(168) }}"
 
-  - alias: Steg 7 – Varsling ved manuell kjøring (valgfri)
+  - alias: Steg 7 – Alt. 4 – En automasjon som alltid skal være på, har stått av
+    if:
+      - condition: template
+        value_template: "{{ automasjoner_av_funnet | count > 0 }}"
+    then:
+      - alias: Steg 7-A – Skru på automasjonene
+        action: automation.turn_on
+        continue_on_error: true
+        target:
+          entity_id: "{{ automasjoner_av_funnet }}"
+
+      - alias: Steg 7-B – Vent til de er på (høyst 10 sekunder)
+        wait_template: "{{ automasjoner_av_funnet | reject('is_state', 'on') | list | count == 0 }}"
+        timeout:
+          seconds: 10
+        continue_on_timeout: true
+
+      - alias: Steg 7-C – Hvilke kom på, og hvilke gjorde ikke
+        variables:
+          automasjoner_paa: "{{ automasjoner_av_funnet | select('is_state', 'on') | map('state_attr', 'friendly_name') | list }}"
+          automasjoner_feilet: "{{ automasjoner_av_funnet | reject('is_state', 'on') | map('state_attr', 'friendly_name') | list }}"
+
+      - alias: Steg 7-D – Send varsel (valgfri)
+        if:
+          - condition: template
+            value_template: "{{ io_send_varsel }}"
+        then:
+          - action: script.varsel_pushover_send_melding_webhome
+            continue_on_error: true
+            data:
+              title: "{{ '🤖 Automasjon skrudd på igjen' if automasjoner_feilet | count == 0 else '🔴 Automasjon er av' }}"
+              message: >-
+                {% if automasjoner_paa | count > 0 %}Sto av og er skrudd på igjen: {{ automasjoner_paa | join(', ') }}.{% endif %}
+                {% if automasjoner_feilet | count > 0 %}Står av og kunne ikke skrus på: {{ automasjoner_feilet | join(', ') }}. Prøver igjen om en time.{% endif %}
+              destination: "{{ pushover_destination }}"
+              priority: "{{ pushover_priority | int(0) }}"
+              ttl_hours: "{{ pushover_ttl_hours | int(168) }}"
+
+  - alias: Steg 7-E – Alt. 4 – En automasjon er utilgjengelig (feil i oppsettet)
+    if:
+      - condition: template
+        value_template: "{{ automasjon_utilgjengelig != '' and io_send_varsel }}"
+    then:
+      - action: script.varsel_pushover_send_melding_webhome
+        continue_on_error: true
+        data:
+          title: "🔴 Automasjon virker ikke"
+          message: "{{ state_attr(automasjon_utilgjengelig, 'friendly_name') or automasjon_utilgjengelig }} har vært utilgjengelig i {{ io_automasjoner_minutter | int(10) }} minutter og kan ikke skrus på. Det er trolig en feil i oppsettet."
+          destination: "{{ pushover_destination }}"
+          priority: "{{ pushover_priority | int(0) }}"
+          ttl_hours: "{{ pushover_ttl_hours | int(168) }}"
+
+  - alias: Steg 8 – Varsling ved manuell kjøring (valgfri)
     if:
       - condition: template
         value_template: "{{ is_manual_run and io_varsel_ved_manuell_kjoring }}"
@@ -523,6 +643,7 @@ actions:
             Climate av: {{ (climate_av_funnet | join(', ')) if (climate_av_funnet | count) > 0 else 'ingen' }}
             Tailscale av lenge nok: {{ 'ja' if tailscale_av_funnet else 'nei' }}
             Cloudflared av lenge nok: {{ 'ja' if cloudflare_av_funnet else 'nei' }}
+            Automasjoner av lenge nok: {{ (automasjoner_av_funnet | join(', ')) if (automasjoner_av_funnet | count) > 0 else 'ingen' }}
           destination: "{{ pushover_destination }}"
           priority: 0
           ttl_hours: "{{ pushover_ttl_hours | int(168) }}"

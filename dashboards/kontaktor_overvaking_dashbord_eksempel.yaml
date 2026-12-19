@@ -51,7 +51,7 @@
 # alle trykk er satt til å åpne info (more-info / none). Et trykk kan derfor
 # ikke slå av en kontaktor ved et uhell.
 #
-# Versjon: 2026.12.03
+# Versjon: 2026.12.04
 
 views:
   # ===========================================================================
@@ -440,12 +440,14 @@ views:
               .bubble-sub-button-3 { background-color: var(--error-color, #db4437) !important; }
               .bubble-sub-button-3 * { color: white !important; }
           # Feilboks rett under berederen. Skjult når alt er i orden.
-          # Rød = feilteksten fra roboten, gul = roboten er slått av.   # TILPASS
+          # Rød = feilteksten fra roboten, gul = roboten er slått av, blå = ute av drift.   # TILPASS
           - type: markdown
             text_only: true
             content: |-
               {% set feil = states('input_text.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_feiltekst') %}
-              {% if not is_state('automation.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_robot', 'on') %}
+              {% if is_state('input_boolean.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_ute_av_drift', 'on') %}
+              <ha-alert alert-type="info" title="Ute av drift">Berederen er tatt ut av drift. Den slås ikke på, og det varsles ikke.</ha-alert>
+              {% elif not is_state('automation.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_robot', 'on') %}
               <ha-alert alert-type="warning" title="I manuell">Roboten er slått av, så kursen overvåkes ikke.</ha-alert>
               {% elif feil not in ['OK', 'unknown', 'unavailable', ''] %}
               <ha-alert alert-type="error" title="Feil">{{ feil | replace(' · ', '<br>') }}</ha-alert>
@@ -454,6 +456,7 @@ views:
               - condition: or
                 conditions:
                   - {condition: state, entity: automation.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_robot, state_not: "on"}   # TILPASS
+                  - {condition: state, entity: input_boolean.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_ute_av_drift, state: "on"}   # TILPASS
                   - {condition: state, entity: input_text.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_feiltekst, state_not: ["OK", "unknown", "unavailable"]}   # TILPASS
 
           # TILPASS: ett Bubble Card og én feilboks per kontaktor på tavla (kopier de to over).
@@ -524,6 +527,7 @@ views:
               - {entity: sensor.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_kontaktor_effekt, name: Kontaktor - Effekt, secondary_info: last-changed}
               - {entity: input_boolean.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_feil, secondary_info: last-changed}
               - {type: simple-entity, entity: input_text.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_feiltekst, name: Feiltekst}
+              - {entity: input_boolean.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_ute_av_drift, name: Ute av drift}   # sløyfes hvis ikke i bruk
               - {entity: automation.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_robot, name: Kontaktor overvåking, secondary_info: last-triggered}
           # Statistikkgraf (5-minutters snitt) i stedet for historikkgraf: lastsensorer som
           # oppdateres hvert par sekund gir svært mye data i en vanlig historikkgraf.

@@ -54,7 +54,7 @@
 # (Innstillinger → Enheter og tjenester → Hjelpere → Mal), med de samme malene.
 # Det er gjort slik på vtoppen.
 #
-# Versjon: 2026.12.01
+# Versjon: 2026.12.02
 
 input_text:
   # Én per kontaktor. Roboten skriver hva som er feil, eller «OK».
@@ -68,6 +68,13 @@ input_text:
     name: Tappevann - Varslede feil                                     # TILPASS
     icon: mdi:bell-check
     max: 255
+
+input_boolean:
+  # Valgfri, én per kontaktor. PÅ for en kontaktor som er defekt: den slås ikke på,
+  # varsles ikke og teller ikke som feil. La roboten stå på.
+  tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_ute_av_drift:                  # TILPASS
+    name: VVB XK1 (RS52) Ute av drift                                   # TILPASS
+    icon: mdi:wrench-clock
 
 template:
   - sensor:
@@ -113,6 +120,7 @@ template:
           {% elif n != 'unknown' and not is_number(n) %}Problem
           {% elif is_number(n) and (n | int) * 2 > beredere %}Problem
           {% elif is_number(n) and (n | int) > 0 %}Avvik
+          {% elif is_state('binary_sensor.tappevann_rs50_54_maling_feil', 'on') %}Avvik
           {% elif lav %}Under sjekk
           {% elif n == 'unknown' %}Ikke overvåket
           {% else %}I drift{% endif %}
@@ -270,6 +278,18 @@ template:
           {% if is_state('binary_sensor.tappevann_rs50_54_varmepumpe_feil', 'on') %}Leverer ikke varme (tur VP {{ (vp | float | round(0) | int) if is_number(vp) else 'ukjent' }} °C, sirkulasjon {{ (sk | float | round(0) | int) if is_number(sk) else 'ukjent' }} °C)
           {% else %}OK{% endif %}
 
+      - name: "Tappevann - RS50-54 Måling feiltekst"
+        unique_id: tappevann_rs50_54_maling_feiltekst
+        icon: mdi:alert-circle-outline
+        state: >-
+          {% set ns = namespace(l=[]) %}
+          {% for navn, e in [
+            ['varmtvann ut RT401', 'sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_rs52_434_002_rt401'],
+            ['tur varmepumpe RT405', 'sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_vp_rs52_434_002_rt405'],
+            ['sirkulasjon RT404', 'sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_rs52_434_002_rt404'],
+          ] if not is_number(states(e)) %}{% set ns.l = ns.l + [navn] %}{% endfor %}
+          {{ ('Måling mangler (' ~ (ns.l | join(' og ')) ~ ')') if ns.l | count > 0 else 'OK' }}
+
   - binary_sensor:
       # --- Hele anlegget: fellesfeil når en tavle har Avvik eller Problem ---
       # Lampe på dashbordet. «Under sjekk» er ikke feil.
@@ -304,6 +324,24 @@ template:
         state: >-
           {% set t = states('sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_rs52_434_002_rt401') %}   {# TILPASS: temperatur ut av bereder #}
           {{ is_number(t) and (t | float) < 50 }}
+
+      # Måling: en temperaturføler eller effektmåling på tavla har vært borte lenge. Da
+      # ser ikke de to feilene over og under noe. Legges i «Andre feil». Gjør tavla til
+      # «Avvik» (gul), for anlegget kan gå selv om målingen mangler.
+      - name: "Tappevann - RS50-54 Måling"
+        unique_id: tappevann_rs50_54_maling_feil
+        device_class: problem
+        icon: mdi:bell-alert
+        delay_on:
+          hours: 2
+        delay_off:
+          minutes: 5
+        state: >-
+          {{ [
+            'sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_rs52_434_002_rt401',
+            'sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_vp_rs52_434_002_rt405',
+            'sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_rs52_434_002_rt404'
+          ] | map('states') | reject('is_number') | list | count > 0 }}
 
       # Varmepumpe: både tur fra varmepumpa og sirkulasjon til forvarmetank er kalde.
       # 10 t fordi varmepumpa på RS50-54 står om natta (støy). Bruk kortere tid

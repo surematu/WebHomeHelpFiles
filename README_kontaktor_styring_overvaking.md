@@ -55,6 +55,12 @@ Fellesroboten, når den er valgt og på. Er den slått av eller ikke valgt, vars
 **Hvorfor står «mangler last» selv om kontaktoren er slått av?**
 Lasten kan bare måles når kontaktoren er på. Feilen står til kontaktoren har vært på og lasten er i orden. Det gjelder også spolen. (Bare når feiltekst-hjelperen er valgt.)
 
+**En kurs er defekt. Hvordan får jeg den ut av varslene?**
+Slå på «Ute av drift» for kursen (en bryter-hjelper). Da slås kontaktoren ikke på, og den slås av igjen hvis noen slår den på. Det varsles ikke, og kursen er ikke med i påminnelsen. La roboten stå på. Dette er ingen elektrisk sikring: skal noen arbeide på kursen, må den kobles fra på stedet.
+
+**Hva betyr «Måling mangler»?**
+En sensor som roboten bruker (spole, last eller hovedmåler), har vært borte i 2 timer. Kontaktoren styres som før, men roboten ser ikke om noe er galt. Varselet sendes med vanlig prioritet.
+
 **Kan jeg slå kontaktoren av eller på for hånd?**
 Med styring på rettes den tilbake. Skru av automasjonen for kontaktoren først.
 
@@ -100,7 +106,7 @@ Forslag til verdier per bruk. Tom rute = bruk standard.
 | Sprangkontroll – godkjent sprang | 60 % | | | | |
 | Sprangkontroll – grense for ikke bestått | 25 % | | | | |
 
-Andre innstillinger: «Utgang (kontaktor)», «Navn i varsel», «Anlegg i varseltittel» (f.eks. Tappevann eller Snøsmelt), «Feil-hjelper», «Feiltekst-hjelper», «Vern fra reléet» og «Vern – forsinkelse før feil» (1 min).
+Andre innstillinger: «Utgang (kontaktor)», «Navn i varsel», «Anlegg i varseltittel» (f.eks. Tappevann eller Snøsmelt), «Feil-hjelper», «Feiltekst-hjelper», «Ute av drift», «Måling mangler – forsinkelse før feil» (2 timer), «Vern fra reléet» og «Vern – forsinkelse før feil» (1 min).
 
 **Varsling (Valgfri)**
 
@@ -167,6 +173,8 @@ Feil meldes når telleren når «antall på rad før feil».
 | Feiltekst-hjelper (valgfri) | «OK», eller hva som er feil. Flere feil skilles med « · » |
 | Teller-hjelper (valgfri) | Antall koblinger på rad uten sprang |
 
+Er kursen ute av drift, settes feilteksten til «OK» og feil-hjelperen til AV, så den ikke teller som feil noe sted.
+
 ## 8. Varsling
 
 **Med fellesrobot** skriver automasjonen bare feilteksten, og fellesroboten varsler (se [README_kontaktor_fellesfeil.md](./README_kontaktor_fellesfeil.md) §8). Feiltekstene er:
@@ -180,6 +188,7 @@ Feil meldes når telleren når «antall på rad før feil».
 | Ikke full last | `Ikke nådd full last på 72 timer (nå 5,9 kW, normalt 8,7 kW)` |
 | Henger inne | `Er av, men det måles last (0,5 kW)` |
 | Vern | `Reléet melder vern (navn på vernet)` |
+| Måling mangler | `Måling mangler (last)`, `(spole)`, `(hovedmåler)` eller flere med « og » |
 | Hovedmåler – minstenivå | `Hovedmåler viser mindre enn lasten alene (1,2 kW, lasten er ca. 2 kW)` |
 | Hovedmåler – sprangkontroll | `Hovedmåler endrer ikke effekt slik forventet ved inn-/utkobling av snøsmelt. Lasten trekker trolig ikke strøm, eller det er en annen feil med sensorene (planlagt utkobling: 5,9–6,7 kW før og 6,3–7,8 kW etter, forventet ca. 2 kW ned)` |
 
@@ -213,6 +222,7 @@ Feil meldes når telleren når «antall på rad før feil».
 - En switch-entitet for utgangen.
 - `script.varsel_pushover_send_melding_webhome` (fra `blueprints/scripts/varsel_pushover.yaml`).
 - Med fellesrobot: `input_text.<bryter-ID uten switch.>_feiltekst`, maks 255 tegn, navn `<navn i varsel> Feiltekst`. Kan brukes alene, uten feil-hjelperen under.
+- Valgfritt: `input_boolean.<bryter-ID uten switch.>_ute_av_drift`, navn `<navn i varsel> Ute av drift`. ID-en må være slik, for fellesroboten finner den på navnet.
 - Valgfritt: én input_boolean per kontaktor som «Feil-hjelper», og én input_number (0–100, steg 1) som teller for sprangkontrollen.
 
 ### 10.2 Eksempler
@@ -255,6 +265,7 @@ use_blueprint:
     fault_latch: input_boolean.snosmelt_io_ute_lastfeil
     fault_text: input_text.snosmelt_io_ute_feiltekst       # feilen i klartekst
     common_robot: automation.snosmelt_robot                # varsler for hele anlegget
+    out_of_service: input_boolean.snosmelt_io_ute_ute_av_drift   # valgfri
 ```
 
 ### 10.3 Relevante automasjoner og script
@@ -286,7 +297,9 @@ use_blueprint:
 | 11 | `monitor_table` | Én rad per sjekk: målt verdi mot grense |
 | 12 | `main_blocks_ok`, `ok_now` | Om kontaktoren er bekreftet OK |
 | 13-B–13-C | `scheduled_coil_waited`, `scheduled_coil_confirmed`, `coil_low_for_lines`, `coil_value_for_lines` | Planlagt sjekk: om lav spoleeffekt ble fulgt i hele forsinkelsen, og om den skal med i påminnelsen |
-| 17-C | `new_fault` | Om det er en ny feil i denne kjøringen |
+| 4-C | `out_of_service` | Om kursen er ute av drift. Da avsluttes kjøringen i steg 4-D |
+| 9 | `measures_missing`, `measures_missing_h` | Hvilke målinger som mangler, og hvor lenge |
+| 17-C | `new_fault`, `measure_fault` | Om det er en ny feil i denne kjøringen |
 | 17-D–17-F | `text_types`, `text_new_types`, `text_parts_kept`, `text_parts_new` | Feilteksten per type, hvilke som er nye, og hvilke som fortsatt står |
 | 19-B | `ok_confirmed` | Om kontaktoren er bekreftet i orden i denne kjøringen |
 | 20-C | `text_after` | Feilteksten som lagres |
@@ -343,11 +356,17 @@ Testet 15.12.2026 i Home Assistant med prøve-entiteter (prøvebryter, prøve-ho
 
 Ikke testet: oppstartsjekken med «Følger en entitet», «feil tilstand» over 5 minutter, retting etter manuell betjening, og ventetid før innkobling på et anlegg i drift.
 
-### 10.9 Endret i 2026.12.05 (19.12.2026)
+### 10.9 Endret i 2026.12.06 (19.12.2026)
+
+- Nytt valg «Ute av drift». Uten det virker alt som før.
+- Ny sjekk «Måling mangler» (2 timer, 0 = av). Manglet målingen allerede da Home Assistant startet, fanges den av sjekken hvert 15. minutt (med styring) eller kl. 08:55 (med feiltekst).
+- Testet i en egen Home Assistant (2026.10.4): ute av drift for bereder og snøsmelt, robot av og på imens, slått på for hånd, i drift igjen, måling borte kort og lenge, måling som mangler fra start, og hele reléet borte.
+
+### 10.10 Endret i 2026.12.05 (19.12.2026)
 
 - Bare tekst: valget «Alltid PÅ» sier nå at roboten bare slår på kontaktoren når «Styr utgangen etter ønsket tilstand» er på.
 
-### 10.10 Endret i 2026.12.04 (19.12.2026)
+### 10.11 Endret i 2026.12.04 (19.12.2026)
 
 - Nye valg: «Feiltekst-hjelper» og «Fellesrobot». Uten dem virker alt som før.
 - Testet i en egen Home Assistant (2026.10.4) med prøve-entiteter, se [README_kontaktor_fellesfeil.md](./README_kontaktor_fellesfeil.md) §10.7.

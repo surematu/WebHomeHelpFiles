@@ -6,7 +6,7 @@ Oppskriften er skrevet slik at den kan følges både for hånd og av en AI-assis
 
 I eksemplene står **«Tappevann»** for anlegget og **«RS50-54»** for en tavle. Bytt med anleggets egne navn.
 
-Versjon: 2026.12.03
+Versjon: 2026.12.04
 
 ## 1. Hva løsningen består av
 
@@ -107,6 +107,7 @@ Se på historikken for spole og last for hver kontaktor, 3–7 døgn (mer i [REA
 |---|---|---|---|---|
 | Feil per kontaktor | input_boolean | `<bryternavn> Feil` | `input_boolean.<bryter-ID uten switch.>_feil` | Ikon `mdi:bell-alert` |
 | Feiltekst per kontaktor | input_text, maks 255 tegn | `<navn i varsel> Feiltekst`, f.eks. «VVB XK1 (RS52) Feiltekst» | `input_text.<bryter-ID uten switch.>_feiltekst` | Navnet uten «Feiltekst» står i varselet |
+| Ute av drift per kontaktor (valgfri) | input_boolean | `<navn i varsel> Ute av drift` | `input_boolean.<bryter-ID uten switch.>_ute_av_drift` | Ikon `mdi:wrench-clock`. PÅ for en kontaktor som er defekt |
 | Varslede feil | input_text, maks 255 tegn | `<Anlegg> - Varslede feil` | `input_text.<anlegg>_varslede_feil` | Fylles ut av den overordnede roboten. Skal ikke endres for hånd |
 | Feil sist varslet | input_datetime (dato og tid) | `<Anlegg> - Feil sist varslet` | `input_datetime.<anlegg>_feil_sist_varslet` | Ikon `mdi:bell-ring`. Sett til 2000-01-01 00:00 når den er laget |
 
@@ -145,6 +146,7 @@ use_blueprint:
       - binary_sensor.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_overpowering
     fault_text: input_text.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_feiltekst
     common_robot: automation.tappevann_robot   # den overordnede roboten (§9) varsler
+    out_of_service: input_boolean.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_ute_av_drift   # valgfri
 ```
 
 - `expected_state: alltid_pa` for kontaktorer som skal ligge inne hele tiden. `ingen` for kontaktorer som styres av noe annet. `folger` sammen med `desired_entity` for kontaktorer som skal følge en entitet.
@@ -213,6 +215,8 @@ Andre feil trenger ingen egen automasjon. Den overordnede roboten varsler dem.
 
 **Uten at noen får varsel under innleggingen:** sett `pushover_destination: ""` først. Skru robotene per kontaktor av og på, og vent til «Varslede feil» er fylt ut. Ta så bort linjen. Feil som sto fra før, kommer i neste påminnelse.
 
+Legg `automation.<anlegg>_robot` i «Automasjoner» (alt. 4) i **WebHome (WatchDog)**, så den skrus på igjen hvis noen skrur den av.
+
 **Kontroll:** skru roboten av og på. Sporloggen (steg 12, `decision_text`) skal si hvor mange feil som står, og hvor mange som er nye.
 
 ## 10. Dashbord
@@ -234,7 +238,7 @@ Valg som er gjort, og som bør beholdes for at anleggene skal se like ut:
 | Ord | Sidene som bruker og vaktmester ser, sier «bereder», ikke «kontaktor» (f.eks. «2 av 6 beredere med feil») | En vaktmester forstår det, og kan si hva som er feil når de ringer |
 | Kontaktorkort | Bubble Card `switch`, lyser når PÅ. `tap_action`, `button_action` med `double_tap_action: none` og `hold_action: more-info` | Ser ut som snøsmelt, men et trykk kan aldri slå av kontaktoren |
 | Underknapper | Last, spole, rød bjelle (bare ved feil), robot. `.bubble-sub-button-3` rød | Feil vises bare når den står |
-| Feilboks under kontaktorkortet | Markdown med `ha-alert`: rød med feilteksten ved feil, gul «I manuell» når roboten er av. Skjult ellers (`visibility`) | Hva som er feil står ved kontaktoren det gjelder |
+| Feilboks under kontaktorkortet | Markdown med `ha-alert`: rød med feilteksten ved feil, gul «I manuell» når roboten er av, blå «Ute av drift». Skjult ellers (`visibility`) | Hva som er feil står ved kontaktoren det gjelder |
 | Statustekster | Tre markdown-kort med `ha-alert`: success (grønn), warning (gul), error (rød) | Samme farger som z - System (nettverk) |
 | Tavleknapper | Fire Bubble Card med `visibility`: grønn, gul (`or` for Avvik og Under sjekk), rød, grå. Temperaturen ut av berederne til høyre i samme kort | Status og temperatur står samlet |
 | Hjemsideknapp | Bubble Card med `styles` som setter bakgrunn og ikon etter `<Anlegg> - Status`, `rows: 1.719` | Gul brukes også på hjemsiden, så det synes at noe er under sjekk |

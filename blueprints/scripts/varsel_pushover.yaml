@@ -5,7 +5,7 @@ blueprint:
     Basert på eksisterende automasjonslogikk, som script blueprint med runtime fields ved script-kall.
 
     Blueprint versjon:
-    2026.12.00
+    2026.12.01
   domain: script
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/scripts/varsel_pushover.yaml
   input:
@@ -113,9 +113,9 @@ sequence:
       ttl_sufix: >
         {% set s = pushover_ttl_seconds | int(0) %}
         {% if s <= 0 or (call_priority | int(0)) == 2 %}
-        {% elif s % 86400 == 0 %}
-          {% set n = s // 86400 %}
-          (forsvinner om {{ n }} {{ 'dag' if n == 1 else 'dager' }})
+        {% elif s >= 86400 %}
+          {% set d = s // 86400 %}{% set t = (s % 86400) // 3600 %}
+          (forsvinner om {{ d }} {{ 'dag' if d == 1 else 'dager' }}{{ (' og ' ~ t ~ (' time' if t == 1 else ' timer')) if t > 0 else '' }})
         {% elif s % 3600 == 0 %}
           {% set n = s // 3600 %}
           (forsvinner om {{ n }} {{ 'time' if n == 1 else 'timer' }})
