@@ -158,7 +158,8 @@ Feil meldes når telleren når «antall på rad før feil».
 - **Feil:** `🔔 <anlegg> feil - <navn>` med målt verdi og hva som bør sjekkes.
 - **Feil fra sprangkontrollen** har to avsnitt. Det første sier hva som er feil, det andre viser målingen:
   - `Forventet effektendring uteble på hovedmåleren ved 2 koblinger på rad. Lasten trekker trolig ikke strøm, eller kontaktoren kobler ikke. Sjekk sikring, kontaktor og last.`
-  - `Siste måling, ved planlagt utkobling: 5900–6700 før og 6350–7800 etter. Forventet endring: ca. 2000 ned.`
+  - `Siste måling ved planlagt utkobling: 5,9–6,7 kW før og 6,3–7,8 kW etter. Forventet endring: ca. 2 kW ned.`
+  - Verdiene vises i kW når måleren er i W og lasten er minst 1000 W. Mindre laster vises i W.
   - Koblingen er planlagt og er ikke en følge av feilen. Kontaktoren slås ikke av fordi sprangkontrollen melder feil.
 - **Påminnelse:** `🔔 <anlegg> feil (påminnelse) - <navn>` på faste ukedager så lenge feilen står. Lav spoleeffekt kommer bare med når den har stått i hele spoleforsinkelsen. Er spolen lav i et øyeblikk, venter sjekken på at den blir normal igjen. Spolen varsles også når lasten er OK, så en feil kan gi både spolevarsel og lastvarsel.
 - **OK igjen:** `✅ <anlegg> OK igjen - <navn>` (krever «Feil-hjelper»).
@@ -244,6 +245,7 @@ use_blueprint:
 | 8-A til 8-C | `switch_delay_now_s`, `switch_needed_after_wait` | Ventetid i denne kjøringen, og om utgangen fortsatt skal kobles |
 | 8-D1 til 8-D8 | `step_before_1`–`4`, `step_after_1`–`3` | Hver avlesning av hovedmåleren |
 | 8-D10 til 8-D13 | `step_min_w`, `step_max_w`, `step_verdict`, `step_count_before`, `step_count_after`, `step_table` | Sikker og største mulige endring, dommen og telleren |
+| 8-D15-A | `step_show_kw`, `step_before_text`, `step_after_text`, `step_expected_text` | Om verdiene vises i kW, og målingene slik de står i varselet |
 | 8-D15-A | `step_fault_summary`, `step_fault_details`, `step_fault_message` | Varselteksten fra sprangkontrollen: hva som er feil, siste måling, og de to satt sammen |
 | 9–10 | `should_be_on`, `should_be_off`, `fault_now_*` | Ønsket tilstand og hvilke feil som står nå |
 | 11 | `monitor_table` | Én rad per sjekk: målt verdi mot grense |

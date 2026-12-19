@@ -1073,10 +1073,32 @@ actions:
                     Forventet effektendring uteble på hovedmåleren ved {{ step_count_after }} {{ 'kobling' if (step_count_after | int(0)) == 1 else 'koblinger på rad' }}.
                     Lasten trekker trolig ikke strøm, eller kontaktoren kobler ikke.
                     Sjekk sikring, kontaktor og last.
+                  # Måleverdiene vises i kW når måleren er i W og lasten er minst 1000 W.
+                  # Ellers vises de slik måleren gir dem.
+                  step_unit: "{{ state_attr(io_main, 'unit_of_measurement') | default('W', true) }}"
+                  step_show_kw: "{{ step_unit == 'W' and (io_main_expected | float(0)) >= 1000 }}"
+                  step_before_text: >-
+                    {% if step_show_kw %}
+                      {{ ('%.1f–%.1f' | format((step_before_min | float(0)) / 1000, (step_before_max | float(0)) / 1000)) | replace('.', ',') }} kW
+                    {% else %}
+                      {{ step_before_min }}–{{ step_before_max }} {{ step_unit }}
+                    {% endif %}
+                  step_after_text: >-
+                    {% if step_show_kw %}
+                      {{ ('%.1f–%.1f' | format((step_after_min | float(0)) / 1000, (step_after_max | float(0)) / 1000)) | replace('.', ',') }} kW
+                    {% else %}
+                      {{ step_after_min }}–{{ step_after_max }} {{ step_unit }}
+                    {% endif %}
+                  step_expected_text: >-
+                    {% if step_show_kw %}
+                      {{ ('%.1f' | format((io_main_expected | float(0)) / 1000)) | replace('.0', '') | replace('.', ',') }} kW
+                    {% else %}
+                      {{ io_main_expected }} {{ step_unit }}
+                    {% endif %}
                   step_fault_details: >-
-                    Siste måling, ved planlagt {{ 'innkobling' if step_direction == 'på' else 'utkobling' }}:
-                    {{ step_before_min }}–{{ step_before_max }} før og {{ step_after_min }}–{{ step_after_max }} etter.
-                    Forventet endring: ca. {{ io_main_expected }} {{ 'opp' if step_direction == 'på' else 'ned' }}.
+                    Siste måling ved planlagt {{ 'innkobling' if step_direction == 'på' else 'utkobling' }}:
+                    {{ step_before_text | trim }} før og {{ step_after_text | trim }} etter.
+                    Forventet endring: ca. {{ step_expected_text | trim }} {{ 'opp' if step_direction == 'på' else 'ned' }}.
                   step_fault_message: >-
                     {{ (step_fault_summary | trim) ~ '\n\n' ~ (step_fault_details | trim) }}
               - alias: Steg 8-D15-B – Slå på feil-hjelper (valgfri)
