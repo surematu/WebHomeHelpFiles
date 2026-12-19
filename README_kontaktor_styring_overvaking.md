@@ -4,7 +4,9 @@
 
 ## 1. Formål
 
-Felles blueprint for én kontaktor, enten den bare skal overvåkes (varmtvannsbereder, utelys) eller også styres (snøsmelting). Du velger ønsket tilstand: alltid PÅ, følger en entitet, eller ingen fast tilstand. Automasjonen varsler via Pushover når kontaktoren ikke står som ønsket, når spolen ikke trekker, når lasten mangler eller ikke når full effekt, når kontaktoren henger inne, eller når reléet melder vern. Har kontaktoren ikke egen effektmåler, kan den overvåkes mot tavlas hovedmåler. Det lages én automasjon per kontaktor.
+Felles blueprint for én kontaktor, enten den bare skal overvåkes (varmtvannsbereder, utelys) eller også styres (snøsmelting). Du velger ønsket tilstand: alltid PÅ, følger en entitet, eller ingen fast tilstand. Automasjonen finner feil når kontaktoren ikke står som ønsket, når spolen ikke trekker, når lasten mangler eller ikke når full effekt, når kontaktoren henger inne, eller når reléet melder vern. Har kontaktoren ikke egen effektmåler, kan den overvåkes mot tavlas hovedmåler. Det lages én automasjon per kontaktor.
+
+Hører kontaktoren til en fellesrobot («Kontaktor - Fellesfeil varsel»), skriver automasjonen feilen i en feiltekst-hjelper, og fellesroboten sender varselet. Uten fellesrobot varsler den selv.
 
 ## 2. Eksempler på bruk
 
@@ -44,6 +46,12 @@ En egen måler måler bare denne kontaktoren, og lasten kan leses direkte. En ho
 **Hva betyr «uklar» sprangmåling?**
 Måleren endret seg, men for lite eller for urolig til å si sikkert om det var kontaktoren. Det gir verken feil eller godkjenning.
 
+**Hvem sender varselet?**
+Fellesroboten, når den er valgt og på. Er den slått av eller ikke valgt, varsler denne automasjonen selv.
+
+**Hvorfor står «mangler last» selv om kontaktoren er slått av?**
+Lasten kan bare måles når kontaktoren er på. Feilen står til kontaktoren har vært på og lasten er i orden. Det gjelder også spolen. (Bare når feiltekst-hjelperen er valgt.)
+
 **Kan jeg slå kontaktoren av eller på for hånd?**
 Med styring på rettes den tilbake. Skru av automasjonen for kontaktoren først.
 
@@ -55,6 +63,7 @@ Med styring på rettes den tilbake. Skru av automasjonen for kontaktoren først.
 - Valgfritt: sensor for egen last og full effekt.
 - Valgfritt, uten egen måler: tavlas hovedmåler, kontaktorens last, og en tall-hjelper som teller koblinger uten sprang.
 - Valgfritt: en bryter-hjelper som husker feil.
+- Med fellesrobot: en tekst-hjelper for feilteksten, og fellesroboten.
 - Scriptet `script.varsel_pushover_send_melding_webhome`.
 
 ## 5. Innstillinger
@@ -88,7 +97,7 @@ Forslag til verdier per bruk. Tom rute = bruk standard.
 | Sprangkontroll – godkjent sprang | 60 % | | | | |
 | Sprangkontroll – grense for ikke bestått | 25 % | | | | |
 
-Andre innstillinger: «Utgang (kontaktor)», «Navn i varsel», «Anlegg i varseltittel» (f.eks. Tappevann eller Snøsmelt), «Feil-hjelper», «Vern fra reléet» og «Vern – forsinkelse før feil» (1 min).
+Andre innstillinger: «Utgang (kontaktor)», «Navn i varsel», «Anlegg i varseltittel» (f.eks. Tappevann eller Snøsmelt), «Feil-hjelper», «Feiltekst-hjelper», «Vern fra reléet» og «Vern – forsinkelse før feil» (1 min).
 
 **Varsling (Valgfri)**
 
@@ -98,7 +107,8 @@ Andre innstillinger: «Utgang (kontaktor)», «Navn i varsel», «Anlegg i varse
 | Pushover priority | 1 | −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd), 1 (Høy prioritet, rødt varsel, omgår stilleperiode), 2 (nødvarsel som gjentas til det bekreftes). |
 | Levetid varsel (timer) | 168 | Hvor lenge skal varslet være synlig før det forsvinner? |
 | Pushover priority – «Ikke full last» | 0 | Egen, roligere prioritet for «ikke full last» |
-| Påminnelse på faste ukedager | true | Påminnelse så lenge en feil står |
+| Fellesrobot (valgfri) | tom | Automasjonen som varsler for hele anlegget. Når den er på, sender ikke denne feilvarsler, påminnelser eller «OK igjen». Krever «Feiltekst-hjelper» |
+| Påminnelse på faste ukedager | true | Påminnelse så lenge en feil står. Gjelder bare når denne automasjonen varsler selv |
 | Tid og ukedag(er) for planlagt sjekk | Onsdag 09:00 | Når påminnelsen sendes |
 | Send varsel når feilen er borte | true | Krever «Feil-hjelper» |
 | Send varsel ved manuell kjøring | true | Sett til true for å sende varsel når automasjonen kjøres manuelt. Sett til false for å ikke sende varsel ved manuell kjøring. |
@@ -151,9 +161,26 @@ Feil meldes når telleren når «antall på rad før feil».
 |---|---|
 | Utgang | `on` eller `off`, bare når styring er på |
 | Feil-hjelper (valgfri) | PÅ ved feil, AV når kontaktoren er bekreftet OK |
+| Feiltekst-hjelper (valgfri) | «OK», eller hva som er feil. Flere feil skilles med « · » |
 | Teller-hjelper (valgfri) | Antall koblinger på rad uten sprang |
 
 ## 8. Varsling
+
+**Med fellesrobot** skriver automasjonen bare feilteksten, og fellesroboten varsler (se [README_kontaktor_fellesfeil.md](./README_kontaktor_fellesfeil.md) §8). Feiltekstene er:
+
+| Feil | Tekst |
+|---|---|
+| Reléet svarer ikke | `Ingen kontakt med reléet` |
+| Feil tilstand | `Er av, men skal være på` eller `Er på, men skal være av` |
+| Spole | `Lav spoleeffekt (0,0 W, normalt 1,7 W)` |
+| Ingen last | `Mangler last (0,1 kW, normalt 6,5 kW)` |
+| Ikke full last | `Ikke nådd full last på 72 timer (nå 5,9 kW, normalt 8,7 kW)` |
+| Henger inne | `Er av, men det måles last (0,5 kW)` |
+| Vern | `Reléet melder vern (navn på vernet)` |
+| Hovedmåler – minstenivå | `Hovedmåler viser mindre enn lasten alene (1,2 kW, lasten er ca. 2 kW)` |
+| Hovedmåler – sprangkontroll | `Hovedmåler endrer ikke effekt slik forventet ved inn-/utkobling av snøsmelt. Lasten trekker trolig ikke strøm, eller det er en annen feil med sensorene (planlagt utkobling: 5,9–6,7 kW før og 6,3–7,8 kW etter, forventet ca. 2 kW ned)` |
+
+**Uten fellesrobot**, eller når fellesroboten er slått av, varsler automasjonen selv:
 
 - **Feil:** `🔔 <anlegg> feil - <navn>` med målt verdi og hva som bør sjekkes.
 - **Feil fra sprangkontrollen** har to avsnitt. Det første sier hva som er feil, det andre viser målingen:
@@ -172,7 +199,8 @@ Feil meldes når telleren når «antall på rad før feil».
 - Kontaktorens last mot hovedmåler settes heller for lavt enn for høyt.
 - Sprangkontrollen kan godkjenne feilaktig hvis annet forbruk av samme størrelse slår inn samtidig. Det forsinker bare varselet.
 - Med hovedmåler: velg måleren for den tavla kontaktoren står i.
-- Feilsensorer i dashbordet som melder «behov, men ikke på» må vente lenger enn ventetiden før innkobling.
+- Feilsensoren i dashbordet bør lese feilteksten i stedet for å regne på målingene selv. Da står grensene bare i roboten.
+- Skal en feil fjernes for hånd: sett feilteksten til «OK» og slå av feil-hjelperen.
 
 ## 10. Avansert
 
@@ -181,6 +209,7 @@ Feil meldes når telleren når «antall på rad før feil».
 - Home Assistant 2025.11.0 eller nyere.
 - En switch-entitet for utgangen.
 - `script.varsel_pushover_send_melding_webhome` (fra `blueprints/scripts/varsel_pushover.yaml`).
+- Med fellesrobot: `input_text.<bryter-ID uten switch.>_feiltekst`, maks 255 tegn, navn `<navn i varsel> Feiltekst`. Kan brukes alene, uten feil-hjelperen under.
 - Valgfritt: én input_boolean per kontaktor som «Feil-hjelper», og én input_number (0–100, steg 1) som teller for sprangkontrollen.
 
 ### 10.2 Eksempler
@@ -221,6 +250,8 @@ use_blueprint:
     main_meter_expected: 2000
     main_step_counter: input_number.snosmelt_io_ute_uten_sprang
     fault_latch: input_boolean.snosmelt_io_ute_lastfeil
+    fault_text: input_text.snosmelt_io_ute_feiltekst       # feilen i klartekst
+    common_robot: automation.snosmelt_robot                # varsler for hele anlegget
 ```
 
 ### 10.3 Relevante automasjoner og script
@@ -242,6 +273,7 @@ use_blueprint:
 | 5 | `coil_limit`, `no_load_limit`, `not_full_limit`, `stuck_limit`, `main_limit`, `step_ok_limit`, `step_fail_limit` | Grensene regnet ut fra forventet verdi og prosent |
 | 6 | `switch_state_start`, `desired_state_start`, `should_be_on_start`, `should_be_off_start` | Tilstanden da kjøringen startet |
 | 7 | `planned_action`, `control_attempted`, `step_direction`, `step_measure`, `decision_text` | Hva styringen vil gjøre, og hele vurderingen i én setning |
+| 4-B | `common_active`, `own_notify` | Om fellesroboten varsler, eller denne automasjonen |
 | 8-A til 8-C | `switch_delay_now_s`, `switch_needed_after_wait` | Ventetid i denne kjøringen, og om utgangen fortsatt skal kobles |
 | 8-D1 til 8-D8 | `step_before_1`–`4`, `step_after_1`–`3` | Hver avlesning av hovedmåleren |
 | 8-D10 til 8-D13 | `step_min_w`, `step_max_w`, `step_verdict`, `step_count_before`, `step_count_after`, `step_table` | Sikker og største mulige endring, dommen og telleren |
@@ -251,6 +283,10 @@ use_blueprint:
 | 11 | `monitor_table` | Én rad per sjekk: målt verdi mot grense |
 | 12 | `main_blocks_ok`, `ok_now` | Om kontaktoren er bekreftet OK |
 | 13-B–13-C | `scheduled_coil_waited`, `scheduled_coil_confirmed`, `coil_low_for_lines`, `coil_value_for_lines` | Planlagt sjekk: om lav spoleeffekt ble fulgt i hele forsinkelsen, og om den skal med i påminnelsen |
+| 17-C | `new_fault` | Om det er en ny feil i denne kjøringen |
+| 17-D–17-F | `text_types`, `text_new_types`, `text_parts_kept`, `text_parts_new` | Feilteksten per type, hvilke som er nye, og hvilke som fortsatt står |
+| 19-B | `ok_confirmed` | Om kontaktoren er bekreftet i orden i denne kjøringen |
+| 20-C | `text_after` | Feilteksten som lagres |
 | 17-B | `fault_still_stands` | Om feilen fortsatt gjelder når en kjøring som sto i kø kommer til |
 
 ### 10.5 Feilhåndtering
@@ -263,6 +299,8 @@ use_blueprint:
 | Ønsket tilstand snur mens automasjonen venter eller måler | Utgangen kobles ikke. Neste kjøring i køen tar den nye tilstanden |
 | Ønsket tilstand pulser raskere enn forsinkelsene | Ingen feil meldes i pulsene |
 | Annet forbruk endrer seg samtidig med koblingen | Sprangkontrollen blir «uklar». Feil krever flere koblinger på rad |
+| Reléet kommer tilbake fra utilgjengelig, men er av | Feilteksten rettes kl. 08:55, før fellesroboten sender påminnelsen |
+| Kontaktoren slås av mens lasten eller spolen mangler | Feilen blir stående til kontaktoren er på igjen og målingen er i orden (bare med feiltekst-hjelper) |
 | Feil står allerede når Home Assistant starter | Fanges av oppstartsjekken (feil tilstand, spole, henger inne, vern) |
 | Spolemålingen faller til 0 i noen sekunder (Shelly-relé med ca. 1 W spole) | Ingen feil og ingen påminnelse. Planlagt sjekk venter til spolen er normal igjen, eller i hele spoleforsinkelsen. Sett 16.12.2026 på VToppen (RS60 K1–K3, RS52 Q11) |
 
@@ -278,6 +316,8 @@ Ingen egne debug-varsler. Feilsøking gjøres i sporloggen (Trace). Blueprintet 
 | Hvorfor ble utgangen koblet, eller ikke rørt? | 7 | `decision_text` |
 | Hva viste hovedmåleren før og etter kobling? | 8-D13 | `step_table` |
 | Hva sto i varselet fra sprangkontrollen? | 8-D15-A | `step_fault_message` |
+| Hvorfor står det denne feilteksten? | 17-E, 17-F og 20-C | `text_types`, `text_parts_after`, `text_after` |
+| Hvem varsler? | 4-B | `common_active` |
 | Hva var målt, og hva var grensen? | 11 | `monitor_table` |
 | Hvorfor kom spolen med (eller ikke) i påminnelsen? | 13-C | `scheduled_coil_confirmed` |
 
@@ -299,6 +339,11 @@ Testet 15.12.2026 i Home Assistant med prøve-entiteter (prøvebryter, prøve-ho
 - En feil fra hovedmåleren ble stående selv om kontaktoren ellers var i orden, og gikk bort etter en bestått kobling.
 
 Ikke testet: oppstartsjekken med «Følger en entitet», «feil tilstand» over 5 minutter, retting etter manuell betjening, og ventetid før innkobling på et anlegg i drift.
+
+### 10.9 Endret i 2026.12.04 (19.12.2026)
+
+- Nye valg: «Feiltekst-hjelper» og «Fellesrobot». Uten dem virker alt som før.
+- Testet i en egen Home Assistant (2026.10.4) med prøve-entiteter, se [README_kontaktor_fellesfeil.md](./README_kontaktor_fellesfeil.md) §10.7.
 
 ## 11. Dokumentasjon
 

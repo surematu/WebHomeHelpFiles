@@ -14,9 +14,12 @@
 #   Feil-hjelper per kontaktor + automasjonen PÅ/AV → Antall feil per tavle ─┐
 #   Andre feil per tavle (f.eks. varmtvann, varmepumpe) ─────────────────────┼→ Status per tavle
 #   Temperatur nå (lav, men ikke lenge nok til alarm) ───────────────────────┘
-#   Status per tavle → Fellesfeil (varsling og påminnelse)
+#   Status per tavle → Fellesfeil (lampe på dashbordet)
 #                    → <Anlegg> - Status (farge på hjemsiden) + <Anlegg> - Status tekst
-#   Fellesfeil årsak: kort tekst om hva som er feil, til Pushover (maks 255 tegn)
+#   Fellesfeil årsak: kort tekst om hva som er feil, til dashbordet (maks 255 tegn)
+#
+# Varslene sendes av den overordnede roboten (Kontaktor - Fellesfeil varsel). Den
+# leser feilteksten per kontaktor og «Andre feil» direkte, ikke sensorene over.
 #
 # Status per tavle og farge på dashbord og hjemside:
 #   I drift          grønn
@@ -51,7 +54,20 @@
 # (Innstillinger → Enheter og tjenester → Hjelpere → Mal), med de samme malene.
 # Det er gjort slik på vtoppen.
 #
-# Versjon: 2026.12.00
+# Versjon: 2026.12.01
+
+input_text:
+  # Én per kontaktor. Roboten skriver hva som er feil, eller «OK».
+  # Navnet uten «Feiltekst» står i Pushover-varselet.
+  tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_feiltekst:                     # TILPASS
+    name: VVB XK1 (RS52) Feiltekst                                      # TILPASS
+    icon: mdi:alert-circle-outline
+    max: 255
+  # Én for anlegget. Fylles ut av den overordnede roboten. Skal ikke endres for hånd.
+  tappevann_varslede_feil:                                              # TILPASS
+    name: Tappevann - Varslede feil                                     # TILPASS
+    icon: mdi:bell-check
+    max: 255
 
 template:
   - sensor:
@@ -233,9 +249,30 @@ template:
           {% set s = (ns.rod + ns.avvik + ns.sjekk) | join(', ') %}
           {{ (((s[:1] | upper) ~ s[1:]) if s != '' else 'Alt i drift') | truncate(250) }}
 
+      # --- Forklaring til «Andre feil» (brukes i Pushover-varselet) ---------
+      # Entitets-ID-en må være den samme som feilsensoren med «tekst» bak:
+      #   binary_sensor.tappevann_rs50_54_varmtvann_feil
+      #   sensor.tappevann_rs50_54_varmtvann_feiltekst
+      # Tall settes i parentes. Da gir ikke et nytt tall et nytt varsel.
+      - name: "Tappevann - RS50-54 Varmtvann feiltekst"
+        unique_id: tappevann_rs50_54_varmtvann_feiltekst
+        icon: mdi:alert-circle-outline
+        state: >-
+          {% set t = states('sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_rs52_434_002_rt401') %}   {# TILPASS #}
+          {% if is_state('binary_sensor.tappevann_rs50_54_varmtvann_feil', 'on') %}Kaldt varmtvann ({{ (t | float | round(0) | int) if is_number(t) else 'ukjent' }} °C ut, grense 50 °C)
+          {% else %}OK{% endif %}
+      - name: "Tappevann - RS50-54 Varmepumpe feiltekst"
+        unique_id: tappevann_rs50_54_varmepumpe_feiltekst
+        icon: mdi:alert-circle-outline
+        state: >-
+          {% set vp = states('sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_vp_rs52_434_002_rt405') %}   {# TILPASS #}
+          {% set sk = states('sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_rs52_434_002_rt404') %}      {# TILPASS #}
+          {% if is_state('binary_sensor.tappevann_rs50_54_varmepumpe_feil', 'on') %}Leverer ikke varme (tur VP {{ (vp | float | round(0) | int) if is_number(vp) else 'ukjent' }} °C, sirkulasjon {{ (sk | float | round(0) | int) if is_number(sk) else 'ukjent' }} °C)
+          {% else %}OK{% endif %}
+
   - binary_sensor:
       # --- Hele anlegget: fellesfeil når en tavle har Avvik eller Problem ---
-      # Styrer varsling og påminnelse i den overordnede roboten. «Under sjekk» er ikke feil.
+      # Lampe på dashbordet. «Under sjekk» er ikke feil.
       - name: "Tappevann - Fellesfeil"
         unique_id: tappevann_fellesfeil
         device_class: problem

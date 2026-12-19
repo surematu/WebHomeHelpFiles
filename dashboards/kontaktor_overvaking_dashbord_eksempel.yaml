@@ -51,7 +51,7 @@
 # alle trykk er satt til å åpne info (more-info / none). Et trykk kan derfor
 # ikke slå av en kontaktor ved et uhell.
 #
-# Versjon: 2026.12.00
+# Versjon: 2026.12.01
 
 views:
   # ===========================================================================
@@ -87,7 +87,7 @@ views:
                 {% endif %}
               {% endfor %}
               {% if not is_state('automation.tappevann_robot', 'on') %}
-              <ha-alert alert-type="warning" title="Varsling er AV">Tappevann - Robot er skrudd av. Det sendes ingen samlede varsler.</ha-alert>
+              <ha-alert alert-type="warning" title="Varsling er AV">Tappevann - Robot er skrudd av. Robotene per bereder varsler selv, men det sendes ikke varsel om varmtvann, varmepumpe eller robot av.</ha-alert>
               {% endif %}
               {% if ns.n > 0 %}
               <ha-alert alert-type="{{ 'error' if ns.rod else 'warning' }}" title="{{ ns.n }} {{ 'bereder' if ns.n == 1 else 'beredere' }} med feil">{{ ns.l | join('<br>') }}<br><small>Trykk på tavla under for detaljer.</small></ha-alert>
@@ -264,7 +264,7 @@ views:
               {% set n = ns.l | count %}
               {% set b = kontaktorer | count %}
               {% if n > 0 %}
-              <ha-alert alert-type="{{ 'error' if n * 2 > b else 'warning' }}" title="{{ n }} av {{ b }} beredere med feil">{{ ns.l | join('<br>') }}<br><br><small>Årsaken står i Pushover-varselet og i sporloggen til roboten (robot-knappen på bereder-kortet).</small></ha-alert>
+              <ha-alert alert-type="{{ 'error' if n * 2 > b else 'warning' }}" title="{{ n }} av {{ b }} beredere med feil">{{ ns.l | join('<br>') }}<br><br><small>Hva som er feil, står under hver bereder.</small></ha-alert>
               {% elif b == 0 %}
               <ha-alert alert-type="info" title="Ikke overvåket">Ingen beredere på denne tavla overvåkes.</ha-alert>
               {% else %}
@@ -359,8 +359,24 @@ views:
             styles: |-
               .bubble-sub-button-3 { background-color: var(--error-color, #db4437) !important; }
               .bubble-sub-button-3 * { color: white !important; }
+          # Feilboks rett under berederen. Skjult når alt er i orden.
+          # Rød = feilteksten fra roboten, gul = roboten er slått av.   # TILPASS
+          - type: markdown
+            text_only: true
+            content: |-
+              {% set feil = states('input_text.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_feiltekst') %}
+              {% if not is_state('automation.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_robot', 'on') %}
+              <ha-alert alert-type="warning" title="I manuell">Roboten er slått av, så kursen overvåkes ikke.</ha-alert>
+              {% elif feil not in ['OK', 'unknown', 'unavailable', ''] %}
+              <ha-alert alert-type="error" title="Feil">{{ feil | replace(' · ', '<br>') }}</ha-alert>
+              {% endif %}
+            visibility:
+              - condition: or
+                conditions:
+                  - {condition: state, entity: automation.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_robot, state_not: "on"}   # TILPASS
+                  - {condition: state, entity: input_text.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_feiltekst, state_not: ["OK", "unknown", "unavailable"]}   # TILPASS
 
-          # TILPASS: ett Bubble Card per kontaktor på tavla (kopier kortet over).
+          # TILPASS: ett Bubble Card og én feilboks per kontaktor på tavla (kopier de to over).
 
           # Total effekt for alle elkolbene på tavla (gruppe-sensor med sum).
           - type: tile
@@ -427,6 +443,7 @@ views:
               - {entity: sensor.tavle_rs52_rs52_434_002_xi1_vvb_xk1_effekt_kalkulert, secondary_info: last-changed}
               - {entity: sensor.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_kontaktor_effekt, name: Kontaktor - Effekt, secondary_info: last-changed}
               - {entity: input_boolean.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_feil, secondary_info: last-changed}
+              - {type: simple-entity, entity: input_text.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_feiltekst, name: Feiltekst}
               - {entity: automation.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_robot, name: Kontaktor overvåking, secondary_info: last-triggered}
           # Statistikkgraf (5-minutters snitt) i stedet for historikkgraf: lastsensorer som
           # oppdateres hvert par sekund gir svært mye data i en vanlig historikkgraf.
@@ -510,7 +527,7 @@ views:
             content: |-
               Varmtvann og varmepumpe avgjøres i mal-hjelperne **Tappevann - RS50-54 Varmtvann** og **Tappevann - RS50-54 Varmepumpe**. Grensen står i malen, og hvor lenge den må stå står under «Forsinkelse på» (avanserte innstillinger).
 
-              De gjør tavla til Problem, står i Fellesfeil årsak og i «Andre feil» i **Tappevann - Robot**. Den sender alarm, påminnelse hver 24. time og «OK igjen». Det er ingen egen automasjon for dette.
+              De gjør tavla til Problem, står i Fellesfeil årsak og i «Andre feil» i **Tappevann - Robot**. Den sender alarm, påminnelse annenhver dag kl. 09:00 og «OK igjen». Det er ingen egen automasjon for dette.
 
   # ===========================================================================
   # 4. ADMIN INFO (bare admin)
@@ -530,13 +547,13 @@ views:
             heading: Status (Admin)
             heading_style: title
 
-          # Feilinformasjon fra Fellesfeil årsak (samme tekst som i Pushover).
+          # Feilinformasjon fra Fellesfeil årsak.
           - type: markdown
             text_only: true
             content: |-
               {% set antall = states('sensor.tappevann_antall_feil') | int(0) %}
               {% if is_state('binary_sensor.tappevann_fellesfeil', 'on') %}
-              <ha-alert alert-type="error" title="{{ 'Fellesfeil' ~ ((' – ' ~ antall ~ (' bereder' if antall == 1 else ' beredere') ~ ' med feil') if antall > 0 else '') }}">{{ states('sensor.tappevann_fellesfeil_arsak') }}<br><br><small>Årsaken til hver feil står i Pushover-varselet og i sporloggen til roboten. Feil-hjelperen slås AV av roboten når kontaktoren er OK igjen, eller for hånd som kvittering.</small></ha-alert>
+              <ha-alert alert-type="error" title="{{ 'Fellesfeil' ~ ((' – ' ~ antall ~ (' bereder' if antall == 1 else ' beredere') ~ ' med feil') if antall > 0 else '') }}">{{ states('sensor.tappevann_fellesfeil_arsak') }}<br><br><small>Hva som er feil, står under hver bereder på tavlesiden.</small></ha-alert>
               {% else %}
               <ha-alert alert-type="success" title="Tappevann i drift">Ingen feil, og alle roboter er PÅ.</ha-alert>
               {% endif %}
@@ -632,11 +649,11 @@ views:
 
           - type: markdown
             content: |-
-              Hver kontaktor overvåkes av sin egen robot fra blueprinten **Kontaktor - Styring og overvåking** ([dokumentasjon](https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_styring_overvaking.md)). Den varsler hva som er feil på kontaktoren og når den er OK igjen. Grenser justeres i roboten for kontaktoren.
+              Hver kontaktor overvåkes av sin egen robot fra blueprinten **Kontaktor - Styring og overvåking** ([dokumentasjon](https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_styring_overvaking.md)). Den finner feilen og skriver den i feilteksten, som vises under berederen. Den varsler bare selv når Tappevann - Robot er av. Grenser justeres i roboten for kontaktoren.
 
-              **Tappevann - Robot** ([Kontaktor - Fellesfeil varsel](https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_fellesfeil.md)) varsler straks når en robot per kontaktor er AV, varsler varmtvann- og varmepumpefeil («Andre feil») med alarm og «OK igjen», sender en samlet påminnelse hver 24. time så lenge Fellesfeil står, og «Tilbake i normal drift» bare hvis den selv har varslet.
+              **Tappevann - Robot** ([Kontaktor - Fellesfeil varsel](https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_fellesfeil.md)) sender alle varslene: ny feil med en gang, robot som er slått av («i manuell»), varmtvann- og varmepumpefeil («Andre feil»), én samlet påminnelse annenhver dag kl. 09:00, «OK igjen» og «Tilbake i normal drift».
 
-              En kontaktor teller som feil når feil-hjelperen er PÅ eller roboten er AV. Feil-hjelperen slås AV av roboten når kontaktoren er OK igjen, og kan slås AV for hånd som kvittering.
+              En kontaktor teller som feil når feil-hjelperen er PÅ eller roboten er AV. Feil-hjelperen og feilteksten rettes av roboten når kontaktoren er målt i orden igjen. Skal en feil fjernes for hånd: slå AV feil-hjelperen og sett feilteksten til «OK».
 
               Farger: grønn = I drift, gul = Avvik (halvparten eller færre beredere med feil) eller Under sjekk (lav temperatur, ikke lenge nok til alarm), rød = Problem. Grenser og grafer står på admin-siden for hver tavle.
 

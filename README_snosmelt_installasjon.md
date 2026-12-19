@@ -4,15 +4,16 @@ Oppskrift for å sette opp hele snøsmelt-løsningen på en ny Home Assistant-in
 
 Oppskriften er skrevet slik at den kan følges både for hånd og av en AI-assistent som jobber i nettleseren (se §9).
 
-Versjon: 2026.12.01
+Versjon: 2026.12.02
 
 ## 1. Hva løsningen består av
 
 | Del | Fil | Antall | Hva den gjør |
 |---|---|---|---|
 | Hjelpere | [packages/snosmelt_hjelpere.yaml](./packages/snosmelt_hjelpere.yaml) | 1 sett | Lagrer driftsstatus, årsak, tidspunkter og manuell kjøring. Faste entitets-ID-er |
-| Snøsmelt - Hent data | [blueprints/automation/snosmelt_hent_data.yaml](./blueprints/automation/snosmelt_hent_data.yaml) | 1 automasjon | Leser værvarselet, avgjør om anlegget skal gå, skriver statustekstene og sender Pushover ved fellesfeil |
-| Kontaktor - Styring og overvåking | [blueprints/automation/kontaktor_styring_overvaking.yaml](./blueprints/automation/kontaktor_styring_overvaking.yaml) | 1 robot per kontaktor | Slår kontaktoren av og på etter driftsstatusen, overvåker last og spole, sender Pushover ved feil |
+| Snøsmelt - Hent data | [blueprints/automation/snosmelt_hent_data.yaml](./blueprints/automation/snosmelt_hent_data.yaml) | 1 automasjon | Leser værvarselet, avgjør om anlegget skal gå og skriver statustekstene |
+| Kontaktor - Styring og overvåking | [blueprints/automation/kontaktor_styring_overvaking.yaml](./blueprints/automation/kontaktor_styring_overvaking.yaml) | 1 robot per kontaktor | Slår kontaktoren av og på etter driftsstatusen, overvåker last og spole, og skriver hva som er feil i feilteksten |
+| Kontaktor - Fellesfeil varsel | [blueprints/automation/kontaktor_fellesfeil.yaml](./blueprints/automation/kontaktor_fellesfeil.yaml) | 1 fellesrobot («Snøsmelt - Robot») | Sender alle varsler: ny feil straks, kontaktor i manuell, påminnelse annenhver dag kl. 09:00, «OK igjen» og «Tilbake i normal drift» |
 | Feilsensorer og fellesfeil | [packages/snosmelt_fellesfeil_eksempel.yaml](./packages/snosmelt_fellesfeil_eksempel.yaml) | 1 per kontaktor, 2 per tavle, 3 for anlegget | Lamper til dashbordet: Feil per kontaktor, Status per tavle, Fellesfeil og Samlestatus |
 | Dashbord | [dashboards/snosmelt_dashbord_eksempel.yaml](./dashboards/snosmelt_dashbord_eksempel.yaml) | 3 typer visninger | Startside for bruker, feilsøking for admin, én side per tavle |
 | Pushover-script | [blueprints/scripts/varsel_pushover.yaml](./blueprints/scripts/varsel_pushover.yaml) | 1 script | Sender varslene. Må være versjon 2026.08.01 eller nyere |
@@ -24,7 +25,9 @@ Kjeden er:
 ```
 Værvarsel → Hent data → Snøsmelt - Driftsstatus → robot (én per kontaktor) → kontaktor
                                                         ↓
-              kontaktor Feil → tavle Feil/Status → Fellesfeil → Samlestatus → dashbord og Pushover
+                                             <navn> Feiltekst → Snøsmelt - Robot (fellesrobot) → Pushover
+                                                        ↓
+              kontaktor Feil → tavle Feil/Status → Fellesfeil → Samlestatus → dashbord
 ```
 
 ## 2. Arbeidsregler
@@ -83,7 +86,9 @@ Entitets-ID-ene er hardkodet i «Hent data» og **må være nøyaktig slik**:
 | Snøsmelt - Rim sist aktivert | `input_datetime.snosmelt_rim_sist_aktivert` | Dato og tid |
 | Snøsmelt - Manuellkjøring til | `input_datetime.snosmelt_manuell_til` | Dato og tid |
 | Snøsmelt - Sist fullført | `input_datetime.snosmelt_sist_fullfort` | Dato og tid. Trengs for varsel hvis automasjonen stopper |
-| Snøsmelt - Feil sist varslet | `input_datetime.snosmelt_feil_sist_varslet` | Dato og tid. Trengs for feilvarsel |
+| Snøsmelt - Feil sist varslet | `input_datetime.snosmelt_feil_sist_varslet` | Dato og tid. Brukes av fellesroboten |
+| Snøsmelt - Varslede feil | `input_text.snosmelt_varslede_feil` | Maks lengde 255. Brukes av fellesroboten, skal ikke endres for hånd |
+| `<navn i varsel>` Feiltekst, én per kontaktor | `input_text.<bryter-ID uten switch.>_feiltekst` | Maks lengde 255. F.eks. «Snø K1 (RS60) Feiltekst» |
 | Snøsmelt - Manuellkjøring | `input_button.snosmelt_manuell_kjoring` | |
 | Snøsmelt - Temperatur nå | `input_number.snosmelt_temp_na` | Valgfri, til graf. −60 til 60, steg 0,1, °C |
 | Snøsmelt - Rimgrense | `input_number.snosmelt_rimgrense` | Valgfri, til graf. −60 til 60, steg 0,1, °C |
@@ -97,7 +102,7 @@ Opprettes hjelperne i brukergrensesnittet, lages ID-en av navnet og blir feil (f
 
 | Hjelper | Sett til | Hvorfor |
 |---|---|---|
-| Snøsmelt - Feil sist varslet | `2000-01-01 00:00:00` | Ny hjelper får dagens dato, og da sendes «Tilbake i normal drift» ved første kjøring |
+| Snøsmelt - Feil sist varslet | `2000-01-01 00:00:00` | Betyr «ikke varslet». Ny hjelper får dagens dato |
 | Snøsmelt - Snø sist aktiv og Rim sist aktivert | Verdiene fra den gamle løsningen, eller en dato langt tilbake | Ny hjelper får dagens dato kl. 00:00, og kan gi etterdrift første morgen |
 | Snøsmelt - Manuellkjøring til | Et tidspunkt som er passert | |
 | De fem tall-hjelperne | Startverdi 0 (`initial: 0` ved oppretting) | Ellers starter de på minimum (−60), som blir stående som et punkt i grafen |
@@ -125,6 +130,7 @@ use_blueprint:
   path: surematu/snosmelt_hent_data.yaml
   input:
     weather_entity: weather.forecast_home
+    varsel_ved_feil: false      # fellesroboten varsler (§6.4)
 ```
 
 Standardverdiene er de som er testet. Endres antall timer for manuell kjøring, må teksten på dashbordet rettes tilsvarende.
@@ -170,6 +176,8 @@ use_blueprint:
     not_full_pct: 0                           # «ikke full last» brukes ikke på snøsmelt
     coil_sensor: sensor.tavle_a_kontaktor_1_spole_effekt
     coil_expected: 2.5
+    fault_text: input_text.tavle_a_kontaktor_1_feiltekst
+    common_robot: automation.snosmelt_robot   # fellesroboten varsler (§6.4)
 ```
 
 Standardverdiene i blueprinten passer for en varmtvannsbereder. Verdiene over er de som skal skrives inn for snøsmelt.
@@ -205,12 +213,38 @@ Mellom steg 2 og 3 er kontaktoren uten styring. Gjør stegene rett etter hverand
     main_meter_sensor: sensor.strommaler_inntak_effekt
     main_meter_expected: 2000
     main_step_counter: input_number.snosmelt_io_ute_uten_sprang
-    fault_latch: input_boolean.snosmelt_io_ute_lastfeil
+    fault_text: input_text.snosmelt_io_ute_feiltekst
+    common_robot: automation.snosmelt_robot
 ```
 
-Lag de to hjelperne først: en tall-hjelper (0–100, steg 1) og en bryter-hjelper. Med sprangkontroll kobler utgangen ca. 3 minutter etter at driftsstatusen endret seg. Velg hovedmåleren for den tavla kontaktoren står i.
+Lag hjelperne først: en tall-hjelper (0–100, steg 1) og feiltekst-hjelperen. Med sprangkontroll kobler utgangen ca. 3 minutter etter at driftsstatusen endret seg. Velg hovedmåleren for den tavla kontaktoren står i.
 
 **Kontroll:** med driftsstatus AV skal kontaktoren være av. Start manuell kjøring: kontaktoren skal gå inn innen den tilfeldige ventetiden (0 til 30 s) og lasten skal komme opp på normalt nivå. Stopp manuell kjøring: kontaktoren skal gå ut.
+
+### 6.4 Fellesrobot (Kontaktor - Fellesfeil varsel)
+
+Én automasjon som varsler for hele snøsmeltingen. Den er lik enten anlegget har én kontaktor eller mange. Alt om varslene står i [README_kontaktor_fellesfeil.md](./README_kontaktor_fellesfeil.md).
+
+```yaml
+alias: Snøsmelt - Robot
+use_blueprint:
+  path: surematu/kontaktor_fellesfeil.yaml
+  input:
+    fault_texts:
+      - input_text.tavle_a_kontaktor_1_feiltekst
+      # … én per kontaktor
+    robots:
+      - automation.tavle_a_kontaktor_1_robot
+    other_faults:
+      - binary_sensor.snosmelt_styring_feil      # «Hent data» av, stoppet eller uten værvarsel (§7)
+    fault_notified: input_datetime.snosmelt_feil_sist_varslet
+    fault_memory: input_text.snosmelt_varslede_feil
+    notify_prefix: Snøsmelt
+```
+
+Entitets-ID-en skal være `automation.snosmelt_robot`. Lag den uten mottaker først (`pushover_destination: ""`), koble robotene, og ta bort linjen når «Varslede feil» er fylt ut.
+
+**Kontroll:** sporloggen (steg 12, `decision_text`) skal si «Feil nå: 0» når alt er i orden.
 
 ## 7. Feilsensorer, fellesfeil og samlestatus
 
@@ -218,25 +252,24 @@ Bruk [packages/snosmelt_fellesfeil_eksempel.yaml](./packages/snosmelt_fellesfeil
 
 | Nivå | Entitet (eksempel) | Navn | Regel |
 |---|---|---|---|
-| Kontaktor | `binary_sensor.<bryter-ID>_feil` (i eksempelfila: `binary_sensor.snosmelt_tavle_a_kontaktor_1_feil`) | `<bryternavn> Feil` | Problem etter 1 minutt når bryteren er på og lasten er under grensen, når driftsstatus er PÅ og bryteren er av, eller når automatikken for kontaktoren er av |
+| Kontaktor | `binary_sensor.<bryter-ID>_feil` (i eksempelfila: `binary_sensor.snosmelt_tavle_a_kontaktor_1_feil`) | `<bryternavn> Feil` | Problem etter 1 minutt når feilteksten er noe annet enn «OK», og roboten er på |
 | Tavle | `binary_sensor.snosmelt_<tavle>_feil` | Snøsmelt - `<tavle>` Feil | Problem når én av kontaktorene har feil |
 | Tavle | `sensor.snosmelt_<tavle>_status` | Snøsmelt - `<tavle>` Status | Av / På / Problem |
-| Anlegg | `binary_sensor.snosmelt_fellesfeil` | Snøsmelt - Fellesfeil | «Hent data» er av, har ikke fullført på over 3 timer, eller en tavle har feil |
-| Anlegg | `sensor.snosmelt_fellesfeil_arsak` | Snøsmelt - Fellesfeil årsak | Årsaken i klartekst, eller «Ingen feil» |
+| Anlegg | `binary_sensor.snosmelt_styring_feil` | Snøsmelt - Styring Feil | «Hent data» er av, har ikke fullført på over 3 timer, eller værvarselet mangler |
+| Anlegg | `sensor.snosmelt_styring_feiltekst` | Snøsmelt - Styring Feiltekst | Forklaringen til den over. Brukes i Pushover |
+| Anlegg | `binary_sensor.snosmelt_fellesfeil` | Snøsmelt - Fellesfeil | En kontaktor har feil eller er i manuell, styringen har feil, eller fellesroboten er av |
+| Anlegg | `sensor.snosmelt_fellesfeil_arsak` | Snøsmelt - Fellesfeil årsak | Hver kontaktor med hva som er feil, eller «Ingen feil» |
 | Anlegg | `sensor.snosmelt_samlestatus` | Snøsmelt - Samlestatus | Av / På / Fellesfeil |
 
-- **Grensen for lav last** settes til ca. 70 % av normal last, samme andel som «Ingen last – grense» i roboten.
-- **Uten effektmåler** brukes spoleeffekten i feilsensoren i stedet for lasten: feil når bryteren er på og spolen trekker under ca. 30 % av normalt.
-- **Med hovedmåler og sprangkontroll** legges feil-hjelperen fra roboten inn i feilsensoren (`or is_state('input_boolean.<...>_lastfeil', 'on')`). Regelen «driftsstatus PÅ og bryteren av» må da vente lenger enn robotens ventetid før kobling, f.eks. ved å kreve at driftsstatusen har vært PÅ i minst 6 minutter: `(now() - states.input_boolean.snosmelt_behov.last_changed).total_seconds() > 360`. Ellers gir hver start fellesfeil og varsel.
-- **Opprett robotene før feilsensorene.** Feilsensoren slår ut når roboten ikke finnes eller er av, og gir da fellesfeil og varsel etter ett minutt.
+- **Grensene står bare i roboten.** Feilsensoren leser feilteksten og regner ikke selv. Da dekker den alt roboten finner, også relé uten kontakt og spole.
+- **Opprett robotene og fellesroboten før Fellesfeil.** Fellesfeil slår ut når en av dem ikke finnes eller er av.
 - **Ett anlegg, én utgang:** behold de samme nivåene (utgang → «tavle» → fellesfeil), med ett navn for stedet, f.eks. «Snøsmelt - Oppkjørsel Feil» og «Snøsmelt - Oppkjørsel Status». Da er dashbord og sensorer like på alle anlegg.
 - **Navn:** feilsensoren til en kontaktor følger navnet til bryteren med « Feil» bak. Alt annet har prefikset «Snøsmelt - ».
 - **Ikon:** `mdi:bell-alert` på alle feilsensorer, `device_class: problem`.
-- **Faste ID-er:** `binary_sensor.snosmelt_fellesfeil` og `sensor.snosmelt_fellesfeil_arsak` leses av «Hent data» og må hete nøyaktig dette. Uten dem sendes ikke Pushover ved fellesfeil.
-- **Reglene «driftsstatus PÅ og bryteren av» og «automatikken er av»** skal bare ligge på kontaktorer som styres av roboten. Ellers gir kontaktorer som ennå styres av en eldre løsning falsk feil.
-- **Automatikk av gir feil.** En kontaktor skal ikke stå i manuell. Slås automatikken av, blir bjella rød etter 1 minutt, fellesfeilen slår inn med årsak «Automatikken for … er av.», og det sendes Pushover hver 24. time til den er slått på igjen.
+- **Faste ID-er:** `binary_sensor.snosmelt_fellesfeil` og `sensor.snosmelt_fellesfeil_arsak` leses av «Hent data» og dashbordet, og må hete nøyaktig dette.
+- **Kontaktor i manuell.** Slås roboten av, kan den ikke finne feil. Kontaktoren får en gul boks «I manuell», Fellesfeil slår inn med «I manuell: …», og fellesroboten varsler etter 1 minutt og i påminnelsen til roboten er på igjen.
 
-**Kontroll:** alle sensorene viser OK / Av / «Ingen feil» i normal drift. Slå av automasjonen for én kontaktor: kontaktorens Feil skal gå til Problem etter 1 minutt, deretter tavla, Fellesfeil og Samlestatus.
+**Kontroll:** alle sensorene viser OK / Av / «Ingen feil» i normal drift. Slå av automasjonen for én kontaktor: den gule boksen kommer med en gang, og Fellesfeil og Samlestatus slår inn etter 1 minutt.
 
 ## 8. Dashbord
 
@@ -252,6 +285,7 @@ Valg som er gjort, og som bør beholdes for at anleggene skal se like ut:
 
 | Element | Løsning | Hvorfor |
 |---|---|---|
+| Feilboks under hver kontaktor | Markdown-kort med `ha-alert`: rød med feilteksten ved feil, gul «I manuell» når roboten er av. Skjult ellers (`visibility`) | Hva som er feil står ved kontaktoren det gjelder |
 | Statusboks på startsiden | Markdown-kort med `ha-alert`: `info` (grå) «Snøsmeltingen er AV», `success` (grønn) «Snøsmelting pågår», `error` (rød) «Fellesfeil» | Skal se ut som en status, ikke som statisk tekst. Bubble Card ble prøvd og forkastet her |
 | Tekst i statusboksen | «Snøsmelt - Årsak» først, «Snøsmelt - Årsak - Utvidet forklaring» med liten skrift under | Hovedstatus er kort og endres sjelden, forklaringen gir tilleggsinformasjon |
 | Tavle-fliser | Tre like `tile`-kort med `visibility`, grå / gul / rød | Standardkort kan ikke bytte farge etter tekst-tilstand |
@@ -308,13 +342,13 @@ Arbeidsmåte:
 | 2 | Manuell kjøring på | Driftsstatus PÅ, kontaktoren inne innen 30 s, grønn statusboks, tavle-flis gul |
 | 3 | Manuell kjøring av | Driftsstatus følger været igjen, kontaktoren ute |
 | 4 | Slå en kontaktor på for hånd mens driftsstatus er AV | Roboten slår den av igjen etter ca. 2 minutter (ventetid + 95 s) |
-| 5 | Slå av kontaktorens automasjon | Rød bjelle på kontaktoren etter 1 minutt, tavla Problem, Fellesfeil, rødt Pushover-varsel «🔔 Snøsmelt - Fellesfeil» ca. 1 minutt etter det |
+| 5 | Slå av kontaktorens automasjon | Gul boks «I manuell» under kontaktoren, Fellesfeil etter 1 minutt, rødt Pushover-varsel «🔔 Snøsmelt - I manuell» |
 | 6 | Slå automasjonen på igjen | Kontaktoren følger driftsstatusen straks, feilene forsvinner, og etter 1 minutt kommer Pushover «✅ Snøsmelt - Tilbake i normal drift» |
-| 7 | Slå av «Hent data» | Fellesfeil med årsak «Snøsmeltingen er skrudd av». Det sendes ikke Pushover i dette tilfellet |
+| 7 | Slå av «Hent data» | Fellesfeil med årsak «Automasjonen «Hent data» er slått av …», og Pushover «🔔 Snøsmelt - Fellesfeil» |
 | 8 | Vanlig bruker | Ser startside og tavlesider, ikke admin-seksjoner og feilsøking |
 | 9 | Første reelle snøfall eller rim | Start, etterdrift og stopp stemmer med statustekstene |
 
-Testene som gir Pushover (nr. 5 og 6) avtales på forhånd med den som mottar varslene.
+Testene som gir Pushover (nr. 5, 6 og 7) avtales på forhånd med den som mottar varslene.
 
 ## 11. Etter godkjenning
 
@@ -325,7 +359,7 @@ Testene som gir Pushover (nr. 5 og 6) avtales på forhånd med den som mottar va
 
 ## 12. Kjente begrensninger
 
-- Er «Hent data» slått av, sendes ingen Pushover. Fellesfeil-lampa blir rød.
+- Er fellesroboten slått av, varsler robotene per kontaktor selv, men «Hent data» av og kontaktor i manuell varsles ikke. Fellesfeil-lampa blir rød.
 - Når «Hent data» lagres eller blueprintet oppdateres, er automasjonen utilgjengelig et øyeblikk. Fellesfeilen blinker da på og av i samme sekund. Det gir ingen varsler, men én ekstra kjøring ett minutt senere.
-- Roboten har ingen egen sjekk for at den selv har stoppet. Går ikke kontaktoren inn ved behov, fanges det av feilsensoren og fellesfeilen.
+- Roboten har ingen egen sjekk for at den selv har stoppet. Er den slått av, meldes kontaktoren som «i manuell» av fellesroboten.
 - Spådommen om neste start brukes bare i teksten. Start og stopp følger timene i innstillingene.

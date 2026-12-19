@@ -35,7 +35,7 @@ Når laveste temperatur de neste timene er −5 °C eller lavere, regnes det som
 Når lufttemperaturen er nær duggpunktet og under +2 °C, kan det danne seg rim eller is selv uten nedbør.
 
 **Hva skjer hvis værvarselet ikke er tilgjengelig?**
-Snø og rim settes til AV, og årsaken blir «Ingen gyldige værdata.». Etterdrift og manuell kjøring virker fortsatt.
+Snø og rim settes til AV, og årsaken blir «Stopp. Værvarselet er ikke tilgjengelig.». Etterdrift og manuell kjøring virker fortsatt.
 
 **Kan jeg bruke blueprintet på et annet anlegg?**
 Ja. Opprett hjelperne (se §10.1) og importer blueprintet. Hjelperne har faste entitets-ID-er og velges ikke i automasjonen, så det eneste som må velges er værvarselet.
@@ -81,7 +81,7 @@ Hjelperne velges ikke her. De er hardkodet, se §10.1.
 | Pushover destination (valgfri) | pushover | Trengs normalt ikke å justeres. Ved flere ulike grupper kan denne justeres slik at den blir sendt ulikt. |
 | Pushover priority | 0 | Gjelder varsel ved start og ved manuell kjøring. −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd), 1 (Høy prioritet, rødt varsel, omgår stilleperiode), 2 (nødvarsel som gjentas til det bekreftes). |
 | Levetid varsel (timer) | 168 | Hvor lenge skal varslet være synlig før det forsvinner? |
-| Send varsel ved feil | true | Varsel ved fellesfeil, manglende værvarsel, og hvis automasjonen ikke har fullført på over 2,5 timer |
+| Send varsel ved feil | true | Varsel ved fellesfeil, manglende værvarsel, og hvis automasjonen ikke har fullført på over 2,5 timer. **Sett til false når anlegget har en fellesrobot** («Snøsmelt - Robot»), ellers varsles det dobbelt |
 | Feilvarsel – Pushover priority | 1 | Prioritet for feilvarsel. 1 gir rødt varsel som omgår stilleperiode |
 | Feilvarsel – levetid og gjentakelse | 24 t | Feilvarselet er synlig så lenge, og sendes på nytt etter så mange timer hvis feilen står |
 | Send varsel når feilen er borte | true | Sender «Tilbake i normal drift» når det er sendt et feilvarsel og feilen ikke lenger står. Samme prioritet og levetid som feilvarselet |
@@ -166,6 +166,8 @@ Statusvarsel når automasjonen kjøres manuelt fra Home Assistant:
 
 - **Tittel:** `❄️ Snøsmelt - Hent data (manuell kjøring)`
 - **Melding:** behov PÅ/AV, årsak og detaljer.
+
+> **Anbefalt:** bruk fellesroboten «Kontaktor - Fellesfeil varsel» og slå av «Send varsel ved feil» her. Da varsles alt fra ett sted, også når denne automasjonen er slått av. Se [README_kontaktor_fellesfeil.md](./README_kontaktor_fellesfeil.md). Resten av avsnittet gjelder anlegg uten fellesrobot.
 
 Feilvarsel (krever hjelperen «Snøsmelt - Feil sist varslet»):
 
