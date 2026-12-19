@@ -175,7 +175,7 @@ Feilvarsel (krever hjelperen «Snøsmelt - Feil sist varslet»):
 | Værvarsel mangler | `🔔 Snøsmelt - Fellesfeil` | Værvarselet kunne ikke hentes, heller ikke etter 5 minutters venting |
 | Automasjonen har stoppet | `🔔 Snøsmelt - Hent data har stoppet` | Ingen fullført kjøring på over 2,5 timer (krever hjelperen «Snøsmelt - Sist fullført»). Sendes helt i starten av neste kjøring, før stegene som kan feile |
 
-Feilvarselet «Fellesfeil» har to avsnitt: først feilen alene, så driftsstatus nå (PÅ eller AV) med årsak. Driftsstatusen er vanlig styring og er ikke en følge av feilen. Korte oppsummeringer (SMS og app-varsel) bruker bare første avsnitt.
+Feilvarselet «Fellesfeil» sier bare hva som er feil, og når varselet gjentas. Om snøsmeltingen er PÅ eller AV står ikke der, fordi det er vanlig styring og ikke hører til feilen. Det vises på dashbordet.
 
 Feilvarselet sendes med høy prioritet (1, rødt varsel), har 24 timers levetid og sendes på nytt hver 24. time så lenge feilen står. Når fellesfeilen slår inn, kjører automasjonen etter 1 minutt i stedet for å vente til neste time.
 

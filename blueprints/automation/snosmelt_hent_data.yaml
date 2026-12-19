@@ -1025,13 +1025,12 @@ actions:
       - action: script.varsel_pushover_send_melding_webhome
         data:
           title: "🔔 Snøsmelt - Fellesfeil"
-          # Feilen står alene i første avsnitt, som er det korte oppsummeringer (SMS og
-          # app-varsel) bruker. Driftsstatusen står i avsnitt to, så den ikke leses som
-          # en følge av feilen.
+          # Bare feilen. Driftsstatus (PÅ/AV og årsak) er ikke med: den hører ikke til feilen
+          # og kan leses som en følge av den. Feilen står alene i første avsnitt, som er det
+          # korte oppsummeringer (SMS og app-varsel) bruker.
           message: |-
             {{ fault_lines | join('\n') }}
 
-            Driftsstatus nå: {{ 'PÅ' if demand else 'AV' }}. {{ reason_combined | trim }}
             Varselet gjentas etter {{ io_feilvarsel_timer | int }} timer hvis feilen står.
           destination: "{{ pushover_destination }}"
           priority: "{{ io_feilvarsel_priority | int(1) }}"
