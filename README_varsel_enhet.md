@@ -10,7 +10,7 @@ Du får én samlet oversikt over lavt batteri, enheter som ikke har rapportert p
 
 - **Lavt batteri:** Varsel onsdag kl. 09:00: «Kjøkkenvindu-sensor: 15 %, Dørklokke: 8 %»
 - **Signal mistet:** En temperatursensor på hytta har ikke rapportert på 3 dager. Varslet vises i ukentlig sjekk.
-- **Raskt signal-tap:** En sensor mistet kontakt for 5 timer siden. Du får varsel neste 4-timers syklus.
+- **Raskt signal-tap:** En sensor ble stille for over 5 timer siden. Du får varsel neste 4-timers syklus, altså 5–9 timer etter siste livstegn.
 - **Uptime Kuma offline:** En viktig tjeneste (f.eks. nettverkskamera) går offline → umiddelbart varsel.
 - **Uptime Kuma online igjen:** Tjenesten er tilbake → varsel om at den er oppe igjen.
 
@@ -20,7 +20,13 @@ Du får én samlet oversikt over lavt batteri, enheter som ikke har rapportert p
 Uptime Kuma er et verktøy for å overvåke om tjenester og nettsider er tilgjengelige. Home Assistant kan vise status fra Uptime Kuma som sensorer.
 
 **Hva er forskjellen på «langsomt signal» og «raskt signal»?**
-«Langsomt signal» (Del 2) rapporterer enheter som ikke har kommunisert på mer enn 72 timer (standard). «Raskt signal» (Del 3) fanger opp enheter som nettopp passerte 4-timersterskelen – slik at du varsles raskere uten å drukne i varsler.
+«Langsomt signal» (Del 2) rapporterer enheter som ikke har kommunisert på mer enn 72 timer (standard). «Raskt signal» (Del 3) fanger opp enheter som nettopp passerte 5-timersterskelen – slik at du varsles raskere uten å drukne i varsler.
+
+**Hvorfor 5 timer, og ikke raskere?**
+En Shelly WiFi-sensor melder seg hver 2. time. Går ett livstegn tapt i nettet, er den stille i 4 timer selv om den virker. Home Assistant sier «utilgjengelig» først etter ca. 4,5 timer. En grense under 5 timer ville derfor gitt falske varsler.
+
+**Hva med enheter som melder seg sjeldnere enn det?**
+Noen dørkontakter melder seg bare hver 12. time når døren står i ro. Legg dem i ignorer-listen, eller sett terskelen høyere.
 
 **Kan jeg ignorere spesifikke enheter?**
 Ja, du kan legge til enheter eller devices i ignore-listene. De vil da utelates fra alle rapporter.
@@ -58,7 +64,7 @@ Sensorer du velger som kritiske vil trigge umiddelbart varsel – uten å vente 
 - Valgfritt: Uptime Kuma-sensorer
 - Valgfritt: kritiske Uptime-sensorer for umiddelbar varsling
 - Valgfritt: ignore-lister for enheter/devices som skal ekskluderes
-- Anbefalt: en tekst-hjelper til «Minne for sist sett» (se 10.1.2)
+- Anbefalt: en tekst-hjelper til «Minne for sist sett» (se 10.1.2). Uten den kommer varselet om en død enhet ca. 4 timer senere for enheter uten `last_seen`
 - Valgfritt: `sensor.home_assistant_running` for restart-deteksjon (se 10.1.1)
 - Pushover-integrasjon og script `script.varsel_pushover_send_melding_webhome`, versjon **2026.08.01 eller nyere**
 
@@ -102,7 +108,7 @@ Sensorer du velger som kritiske vil trigge umiddelbart varsel – uten å vente 
 
 | Innstilling | Standard | Forklaring |
 |---|---:|---|
-| Nedre grense – min. tid siden sist signal (timer) | 4 | Fanger opp enheter som nettopp passerte terskelen. Kan settes fra 4 til 24 timer i steg på 1 time |
+| Nedre grense – min. tid siden sist signal (timer) | 5 | Fanger opp enheter som nettopp passerte terskelen. Kan settes fra 5 til 24 timer i steg på 1 time. Står det lavere fra før, brukes 5 |
 
 **Del 4 – Uptime Kuma:**
 
@@ -135,7 +141,7 @@ Sendes bare når minst én av disse er sann:
 
 1. **Del 1 – Batterinivå:** Leser alle sensor-entiteter med batteriprosent og binary_sensor-entiteter med «lavt batteri»-indikasjon. Enheter under terskelen listes opp.
 2. **Del 2 – Signal langsomt:** Finner batteridrevne enheter som ikke har rapportert innen `max_age` (standard 72 timer). Viser også samlet liste fra terskel og opp.
-3. **Del 3 – Signal raskt:** Finner enheter som nettopp passerte `last_seen_threshold` (standard 4 timer). Vinduet er én 4-timers syklus bredt, slik at samme enhet varsles én gang.
+3. **Del 3 – Signal raskt:** Finner enheter som nettopp passerte `last_seen_threshold` (standard 5 timer), regnet fra siste ekte livstegn. Vinduet er én 4-timers syklus bredt, slik at samme enhet varsles én gang.
 4. **Del 4 – Uptime Kuma:** Samler status for Uptime Kuma-enheter og bygger statuslinjer. Status `pending` (Uptime Kuma prøver fortsatt å få kontakt) og `maintenance` regnes ikke som offline – enheten varsles først når den faktisk går til `down`. En enhet som står i `pending` kan fortsatt vises under «Ustabil oppetid» hvis oppetiden siste døgn er under 99,5 %.
 
 **Viktig dedupliseringsregel:** Hvis en enhet er nevnt i en tidligere del av samme melding, vises den ikke på nytt i en senere del.
@@ -171,7 +177,7 @@ Varsling er aktiv som standard (pushover destination er satt til `pushover`).
 
 **Nylig mistet signal:**
 > 🔴 Sensor (Bad) mistet signal
-> Disse enhetene har ikke meldt seg på over 4h (| tid siden sist sett):
+> Disse enhetene har ikke meldt seg på over 5h (| tid siden sist sett):
 > - Sensor (Bad) | 6h 12m
 
 **Etter omstart:**
@@ -192,30 +198,30 @@ Varsling er aktiv som standard (pushover destination er satt til `pushover`).
 
 ### 9.1 Prioritering av «sist sett»-data
 
-**Når det varsles** og **hva som vises** er to ting. Punktene under bestemmer når det varsles. Det regnes aldri fra før Home Assistant startet, så en omstart gir ikke varsel om enheter som virker.
+**Siste livstegn** bestemmer både når det varsles og hvilken tid som vises. Eneste forskjell: ventetiden før varselet regnes aldri fra før Home Assistant startet, så en omstart gir ikke varsel om enheter som virker.
 
-**Tiden som vises**, er det første av disse som finnes:
+Siste livstegn er det første av disse som finnes:
 1. `last_seen` fra enheten
-2. Siste verdi som kom mer enn 10 minutter etter at Home Assistant startet. Verdier fra selve oppstarten er gjenopprettet, og regnes ikke. Faste opplysninger fra Battery Notes (batteritype osv.) regnes heller ikke
+2. Siste verdi som kom mer enn 10 minutter etter at Home Assistant startet, også når verdien var den samme som før (`last_reported`). Verdier fra selve oppstarten er gjenopprettet, og regnes ikke. Faste opplysninger fra Battery Notes (batteritype osv.) regnes heller ikke
 3. Minnet for sist sett
-4. Da enheten ble «utilgjengelig»
+4. Da enheten ble «utilgjengelig» (bare når minnet mangler)
 5. «ikke sett siden HA startet», når ingenting av dette finnes
 
 Minnet oppdateres hver time, så tiden kan være inntil 1 time for lang for enheter uten `last_seen`.
 
-**Har enheten en gyldig `last_seen`, brukes bare den:**
-1. Attributtet `last_seen` på entiteten
-2. Egne `last_seen`-entiteter med parsbar timestamp
+`last_seen` leses fra attributtet på entiteten, eller fra egne `last_seen`-entiteter. Finnes den, brukes bare den.
 
-Tiden regnes aldri fra før `last_seen` sist endret seg i Home Assistant. Etter en omstart starter den derfor på nytt, slik at et lengre strømbrudd ikke gir varsel om alle enhetene.
+**«Utilgjengelig» er ikke et livstegn.** Før 2026.12.04 begynte ventetiden på nytt når Home Assistant ga opp en enhet. En Shelly uten `last_seen` ble da varslet ca. 4 timer for sent, og en Zigbee-enhet ble varslet to ganger. Nå telles det fra siste ekte livstegn. Det krever at «Minne for sist sett» er valgt. Uten minnet er det som før.
 
-**Ellers brukes det nyeste tidspunktet av:**
-1. `last_changed` for sensor/binary_sensor (når verdien sist endret seg)
-2. `last_reported` for sensor/binary_sensor (når integrasjonen sist skrev en verdi, også når den var uendret)
+**Hvor ofte enhetene melder seg** (målt over 10 døgn i desember 2026):
 
-`last_reported` brukes bare når entiteten har en gyldig verdi. Er den `unavailable` eller `unknown`, hoppes den over, slik at døde enheter ikke blir skjult.
-
-**Enheter uten `last_seen` kan bli varslet senere:** Når Home Assistant setter en enhet som «utilgjengelig», er det også en endring, og tiden starter på nytt derfra. En Shelly som sover og melder seg annenhver time, blir utilgjengelig etter ca. 4,5 timer. Slå på eller lag en `last_seen`-sensor for slike enheter. Shelly får en slik sensor automatisk fra Home Assistant 2026.11.
+| Enhet | Lengste stillhet når den virker |
+|---|---|
+| Shelly H&T (WiFi) | 2 timer, og 4 timer når ett livstegn går tapt |
+| Shelly BLU H&T og andre Bluetooth-sensorer | Under 10 minutter |
+| Aqara magnetkontakt (Zigbee) | Under 1 time |
+| Philips Hue-bryter (Zigbee) | 2 timer |
+| IKEA dørkontakt (Zigbee) | 12 timer. Bør ignoreres |
 
 **Verdt å vite:** Noen integrasjoner fortsetter å skrive siste kjente verdi selv om enheten er borte. Slike enheter kan da se levende ut. Sammenlign listen over enheter før og etter når blueprinten tas i bruk på et nytt anlegg.
 
@@ -274,8 +280,8 @@ Ingen YAML-eksempler for denne automasjonen.
 | `nylig_mistet_clean` | Renset og deduplisert liste |
 | `lite_batteri_prosent_clean` | Renset liste med lavt batteriprosent |
 | Uptime-statuslinjer | Formaterte linjer per Uptime Kuma-sensor |
-| `last_seen_threshold_hours` | Nedre grense i hele timer. Automasjoner laget før juli 2026 har grensen lagret som varighet (`hours`/`minutes`/`seconds`). Den leses nå riktig, minst 4 timer |
-| `device_activity_index` | Per enhet: hvilken entitet som sist ga livstegn (`winner_entity`), og hvordan (`winner_source`, f.eks. `state:last_seen_entity` eller `meta:last_reported`). `sist_txt` er teksten som vises, `tapt` = 1 når tiden er tapt, `stille` = antall 4-timers sjekker på rad uten livstegn, `lenge` = 1 når den hører til i «langsomt signal» |
+| `last_seen_threshold_hours` | Nedre grense i hele timer, minst 5. Automasjoner laget før juli 2026 har grensen lagret som varighet (`hours`/`minutes`/`seconds`) |
+| `device_activity_index` | Per enhet: hvor lenge det er telt mot varselet (`varsel_age_s`), og hva det er telt fra (`varsel_fra`: `livstegn`, `minne`, `HA startet` eller `siste endring`). `winner_entity` og `winner_source` viser siste endring i Home Assistant, også overgang til «utilgjengelig». `sist_txt` er teksten som vises, `tapt` = 1 når tiden er tapt, `stille` = antall 4-timers sjekker på rad uten livstegn, `lenge` = 1 når den hører til i «langsomt signal» |
 | `faults_since`, `next_reminder_ts`, `alert_ttl_hours` | Når feilene som står nå begynte, når neste påminnelse kan komme, og hvor lenge varselet er synlig |
 | `reminder_due` | Om den planlagte sjekken har noe som er gammelt nok til å sendes |
 | `last_seen_map`, `memory_new` | Minnet slik det ble lest, og slik det blir skrevet |
@@ -287,7 +293,7 @@ Ingen YAML-eksempler for denne automasjonen.
 | Ingen avvik funnet | Ingen varsel sendes |
 | Planlagt sjekk, og alt er nyere enn 72 timer | Ingen varsel sendes. Feilene er varslet fra før |
 | Home Assistant er nede onsdag kl. 09:00 | Påminnelsen den uka uteblir |
-| Home Assistant ble startet rett før onsdag kl. 09:00 | Enhetene får først 4 timer på seg. De varsles da i 4-timers sjekken samme dag |
+| Home Assistant ble startet rett før onsdag kl. 09:00 | Enhetene får først 5 timer på seg. De varsles da i 4-timers sjekken samme dag |
 | Entitet utilgjengelig | Hoppes over, inngår ikke i rapport |
 | Kritisk Uptime-sensor endrer status | Umiddelbart varsel med kritisk prioritet |
 
