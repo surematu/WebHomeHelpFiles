@@ -142,13 +142,19 @@ Varsling er aktiv som standard (pushover destination er satt til `pushover`).
 
 ### 9.1 Prioritering av «sist sett»-data
 
-For å fastslå når en enhet sist rapporterte brukes det **nyeste** tidspunktet av:
+**Har enheten en gyldig `last_seen`, brukes bare den:**
 1. Attributtet `last_seen` på entiteten
 2. Egne `last_seen`-entiteter med parsbar timestamp
-3. `last_changed` for sensor/binary_sensor (når verdien sist endret seg)
-4. `last_reported` for sensor/binary_sensor (når integrasjonen sist skrev en verdi, også når den var uendret)
+
+Tiden regnes aldri fra før `last_seen` sist endret seg i Home Assistant. Etter en omstart starter den derfor på nytt, slik at et lengre strømbrudd ikke gir varsel om alle enhetene.
+
+**Ellers brukes det nyeste tidspunktet av:**
+1. `last_changed` for sensor/binary_sensor (når verdien sist endret seg)
+2. `last_reported` for sensor/binary_sensor (når integrasjonen sist skrev en verdi, også når den var uendret)
 
 `last_reported` brukes bare når entiteten har en gyldig verdi. Er den `unavailable` eller `unknown`, hoppes den over, slik at døde enheter ikke blir skjult.
+
+**Enheter uten `last_seen` kan bli varslet senere:** Når Home Assistant setter en enhet som «utilgjengelig», er det også en endring, og tiden starter på nytt derfra. En Shelly som sover og melder seg annenhver time, blir utilgjengelig etter ca. 4,5 timer. Slå på eller lag en `last_seen`-sensor for slike enheter.
 
 **Verdt å vite:** Noen integrasjoner fortsetter å skrive siste kjente verdi selv om enheten er borte. Slike enheter kan da se levende ut. Sammenlign listen over enheter før og etter når blueprinten tas i bruk på et nytt anlegg.
 
@@ -198,7 +204,7 @@ Ingen YAML-eksempler for denne automasjonen.
 | `low_list_percent_clean` | Renset liste med lavt batteriprosent |
 | Uptime-statuslinjer | Formaterte linjer per Uptime Kuma-sensor |
 | `last_seen_threshold_hours` | Nedre grense i hele timer. Automasjoner laget før juli 2026 har grensen lagret som varighet (`hours`/`minutes`/`seconds`). Den leses nå riktig, minst 4 timer |
-| `device_activity_index` | Per enhet: hvilken entitet som sist ga livstegn (`winner_entity`), og hvordan (`winner_source`, f.eks. `meta:last_reported`) |
+| `device_activity_index` | Per enhet: hvilken entitet som sist ga livstegn (`winner_entity`), og hvordan (`winner_source`, f.eks. `state:last_seen_entity` eller `meta:last_reported`) |
 
 ### 10.5 Feilhåndtering
 
