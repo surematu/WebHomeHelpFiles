@@ -14,6 +14,12 @@ blueprint:
       - Enheter som allerede er listet i en tidligere del av samme varsel vises ikke på nytt senere
       - Ved manuell kjøring beskrives listen nøytralt (ikke som "utløste varselet")
 
+    Planlagt sjekk er påminnelsen (standard onsdag kl. 09:00, samme tid som for snø, vann og utelys):
+      - Sendes bare når minst én av disse er sann: en enhet har vært borte i 72 timer, noe i
+        Uptime Kuma har vært offline i 72 timer, eller en enhet har lavt batteri
+      - Viser da alt som står, også det som er nyere enn 72 timer
+      - Første varsel er synlig til neste beregnede påminnelse, og påminnelsen i en uke
+
     Del 3 – Nylig mistet signal (time_pattern – kjøres hver 4. time):
       - Varsler enheter som nettopp har krysset terskelen:
         nylig_mistet_terskel <= alder < (nylig_mistet_terskel + 4 timer)
@@ -57,7 +63,7 @@ blueprint:
         Fanger enheter som svarer jevnlig uten at verdien endrer seg (f.eks. en klokke).
         Brukes ikke når entiteten er unavailable/unknown, så døde enheter blir ikke skjult
 
-    Blueprint versjon: 2026.12.02
+    Blueprint versjon: 2026.12.03
   domain: automation
   author: WebHome
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/varsel_enhet.yaml
@@ -74,7 +80,7 @@ blueprint:
       input:
         check_time:
           name: Tid for planlagt sjekk
-          default: "09:05:00"
+          default: "09:00:00"
           selector:
             time:
 
@@ -155,7 +161,9 @@ blueprint:
       input:
         max_age:
           name: Maks tid siden sist signal
-          description: "Varsle hvis enhet ikke er sett på mer enn dette. Standard: 72 timer."
+          description: >
+            Planlagt sjekk varsler når en enhet ikke er sett på mer enn dette. Det samme gjelder
+            for Uptime Kuma. Standard: 72 timer.
           default: 72
           selector:
             number:
@@ -249,8 +257,10 @@ blueprint:
 
         pushover_ttl_hours:
           name: Levetid varsel (timer)
-          description: Hvor lenge skal varslet være synlig før det forsvinner?
-          default: 168
+          description: >
+            0 = automatisk (anbefalt): varselet er synlig til neste påminnelse kan komme.
+            Et tall = fast levetid. Varselet om at noe er online igjen er da synlig like lenge.
+          default: 0
           selector:
             number:
               min: 0
@@ -331,7 +341,8 @@ action:
       pushover_priority_urgent_offline: !input pushover_priority_urgent_offline
       pushover_priority_urgent_other: !input pushover_priority_urgent_other
       pushover_ttl_hours: !input pushover_ttl_hours
-      pushover_ttl_seconds: "{{ (pushover_ttl_hours | float(168)) * 3600 | int }}"
+      check_time_io: !input check_time
+      check_weekdays_io: !input check_weekdays
       urgent_sensors_input: !input urgent_sensors
 
       # Del 2 – langsomt signal: terskel i sekunder og label
@@ -528,8 +539,10 @@ action:
           {%- set nytt_livstegn = m is none or m[1] != tapt or (sist_ts // 60) > (m[0] // 60) -%}
           {%- set stille = 0 if nytt_livstegn else [m[2] + (1 if trigger_is_time_pattern else 0), 25] | min -%}
           {%- set sist_s = [(now_ts - sist_ts) | int(0), 0] | max -%}
+          {#- Har HA startet på nytt siden enheten sist ble sett, må den også ha vært borte lenge mens HA var på (ikke bare under et strømbrudd). -#}
           {%- set lenge = 1 if age_s >= (max_age_seconds | int(0))
-                or (stille * 14400 >= (max_age_seconds | int(0)) + 14400 and sist_s >= (max_age_seconds | int(0)) and age_s >= (threshold_seconds | int(0))) else 0 -%}
+                or (sist_s >= (max_age_seconds | int(0)) and age_s >= (threshold_seconds | int(0))
+                    and (sist_ts >= (ha_start_ts | float(0)) or stille * 14400 >= (max_age_seconds | int(0)) - 14400)) else 0 -%}
           {%- set d = sist_s // 86400 -%}{%- set h = (sist_s % 86400) // 3600 -%}{%- set mi = (sist_s % 3600) // 60 -%}
           {%- set tid = (d ~ 'd ' ~ h ~ 'h') if d > 0 else ((h ~ 'h ' ~ mi ~ 'm') if h > 0 else (mi ~ 'm')) -%}
           {%- set sist_txt = ('ikke sett siden HA startet ' ~ (sist_ts | timestamp_custom('%d.%m. kl. %H:%M')) ~ ' (' ~ tid ~ ')') if tapt == 1 else tid -%}
@@ -642,6 +655,8 @@ action:
                   'is_up': is_up,
                   'is_offline': is_offline,
                   'age_s': age_s,
+                  'since_ts': lc_ts,
+                  'fra_start': lc_ts <= (ha_start_ts | float(0)) + 600,
                   'is_new': is_new
                 } -%}
                 {%- set ns.all_devices = ns.all_devices + [dev_info] -%}
@@ -652,6 +667,43 @@ action:
         {%- endfor -%}
 
         {{ {'all_devices': (ns.all_devices | sort(attribute='device_name')), 'total_count': (ns.all_devices | count), 'debug': ns.debug} | tojson }}
+
+  # ─── Steg 1P – Neste påminnelse ──────────────────────────────────────────────
+  # Samme regel som for snøsmelt, tappevann og utelys (kontaktor_fellesfeil.yaml): påminnelsen kommer på
+  # det første faste tidspunktet der minst én av feilene som står nå, har stått i 72 timer (max_age).
+  - alias: "Steg 1P - Neste påminnelse og levetid"
+    variables:
+      check_days: "{{ [check_weekdays_io] if check_weekdays_io is string else (check_weekdays_io or []) }}"
+      # Når hver feil som står nå begynte. Uptime Kuma som var nede da HA startet: ukjent, regnes som gammel.
+      faults_since: |-
+        {%- set ns = namespace(l=[]) -%}
+        {%- set idx = device_activity_index if device_activity_index is mapping else (device_activity_index | default('{}', true) | from_json) -%}
+        {%- for did, v in idx.items() if v.winner_age_s >= (threshold_seconds | int(0)) or v.lenge == 1 -%}
+          {%- set ns.l = ns.l + [v.sist_ts | int(0)] -%}
+        {%- endfor -%}
+        {%- set u = uptime_devices if uptime_devices is mapping else (uptime_devices | from_json) -%}
+        {%- for dev in u.all_devices if dev.is_offline -%}
+          {%- set ns.l = ns.l + [0 if dev.fra_start else (dev.since_ts | int(0))] -%}
+        {%- endfor -%}
+        {{ ns.l }}
+      next_reminder_ts: >-
+        {% set ns = namespace(t=0) %}
+        {% for d in range(0, 15) %}
+          {% set slot = today_at(check_time_io) + timedelta(days=d) %}
+          {% if ns.t == 0 and slot > now() and ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'][slot.weekday()] in check_days
+                and ((faults_since | count) == 0 or as_timestamp(slot) - (faults_since | min) >= (max_age_seconds | int(0))) %}{% set ns.t = as_timestamp(slot) %}{% endif %}
+        {% endfor %}
+        {{ ns.t }}
+      next_reminder_text: >-
+        {% if (next_reminder_ts | float(0)) > 0 %}
+          {% set d = (next_reminder_ts | float(0)) | as_datetime | as_local %}
+          Neste påminnelse: {{ ['mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag', 'søndag'][d.weekday()] }} {{ d.day }}.{{ d.month }}. kl. {{ d.strftime('%H:%M') }} hvis feilen står.
+        {% endif %}
+      alert_ttl_hours: >-
+        {% if (pushover_ttl_hours | float(0)) > 0 %}{{ pushover_ttl_hours | float(168) }}
+        {% elif urgent_trigger_went_online | bool(false) %}24
+        {% elif (next_reminder_ts | float(0)) > 0 %}{{ ((next_reminder_ts | float(0) - as_timestamp(now())) / 3600) | round(3) }}
+        {% else %}168{% endif %}
 
   - alias: "Steg 1U-B - Bygg Uptime Kuma rapportpayload"
     variables:
@@ -674,6 +726,7 @@ action:
         {{ {
           'devices_found': d.total_count,
           'down_count': ns.down_all | count,
+          'old_down_count': (ns.down_all | selectattr('fra_start') | list | count) + (ns.down_all | rejectattr('fra_start') | selectattr('age_s', 'ge', max_age_seconds | int(0)) | list | count),
           'new_down_count': ns.down_new | count,
           'should_notify': (show_all_down_uptime or ((ns.down_new | count) > 0)) and ((ns.down_all | count) > 0),
           'down_all': ns.down_all | sort(attribute='device_name'),
@@ -724,7 +777,7 @@ action:
           {% set u365 = (it.uptime365 | float(0)) | int %}
           {% set umin = [u1, u30, u365] | min %}
           {% set umax = [u1, u30, u365] | max %}
-          {{ "- " ~ it.device_name ~ " | " ~ age_txt ~ " / " ~ umin|string ~ "-" ~ umax|string ~ "%" }}
+          {{ "- " ~ it.device_name ~ " | " ~ ("minst " if it.is_offline and it.fra_start else "") ~ age_txt ~ " / " ~ umin|string ~ "-" ~ umax|string ~ "%" }}
         {%- endmacro %}
         {% macro render_device_lines(items) -%}
           {% set rn = namespace(lines=[]) %}
@@ -774,10 +827,10 @@ action:
             - action: script.varsel_pushover_send_melding_webhome
               data:
                 title: "{{ uptime_notification_title | trim }}"
-                message: "{{ uptime_combined_message }}"
+                message: "{{ uptime_combined_message ~ (('\n\n' ~ (next_reminder_text | trim)) if (next_reminder_text | trim) != '' and not (urgent_trigger_went_online | bool(false)) else '') }}"
                 destination: "{{ pushover_destination }}"
                 priority: "{{ effective_priority | int(0) }}"
-                ttl_hours: "{{ pushover_ttl_hours }}"
+                ttl_hours: "{{ alert_ttl_hours }}"
 
 
     # ═══════════════════════════════════════════════════════════════════════════
@@ -1857,16 +1910,21 @@ action:
       # Felles krav: merged_message må ikke være tom.
       # time_pattern-kjøringer: i tillegg kreves nylig-mistet-seksjon eller Uptime Kuma-innhold
       #   (for å unngå tomme time_pattern-varsler der ingenting nytt har skjedd).
-      # Planlagte/manuelle kjøringer: ingen ekstra krav utover ikke-tom melding.
+      # Planlagt sjekk (påminnelsen): i tillegg kreves noe som har stått lenge nok (72 timer), eller lavt batteri.
+      # Manuelle kjøringer: ingen ekstra krav utover ikke-tom melding.
       - alias: "Steg 11B - Beregn should_send"
         variables:
+          uptime_old_down: "{{ (uptime_report_payload if uptime_report_payload is mapping else uptime_report_payload | from_json).old_down_count | int(0) }}"
+          reminder_due: >-
+            {{ (lang_offline_clean | trim) != '' or (lite_batteri_prosent_clean | trim) != '' or (lite_batteri_digital_final | trim) != ''
+               or (uptime_old_down | int(0)) > 0 or debug_on | bool(false) }}
           should_send: >-
             {{
               merged_message | trim != ''
               and (
-                not trigger_is_time_pattern
-                or (nylig_mistet_clean | trim) != ''
-                or uptime_should_notify_unified
+                (manual_run | bool(false))
+                or (trigger_is_scheduled | bool(false) and reminder_due | bool(false))
+                or (trigger_is_time_pattern | bool(false) and ((nylig_mistet_clean | trim) != '' or uptime_should_notify_unified | bool(false)))
               )
             }}
 
@@ -1879,7 +1937,7 @@ action:
           - action: script.varsel_pushover_send_melding_webhome
             data:
               title: "{{ notification_title | trim }}"
-              message: "{{ merged_message }}"
+              message: "{{ merged_message ~ (('\n\n' ~ (next_reminder_text | trim)) if (next_reminder_text | trim) != '' else '') }}"
               destination: "{{ pushover_destination }}"
               priority: "{{ effective_priority | int(0) }}"
-              ttl_hours: "{{ pushover_ttl_hours }}"
+              ttl_hours: "{{ alert_ttl_hours }}"

@@ -4,6 +4,8 @@
 
 Sender varsel via Pushover når en temperatursensor overstiger én av to grenseverdier i en bestemt tid, eller når sensoren slutter å rapportere.
 
+Den kan også minne om feilen onsdager kl. 09:00 så lenge den står.
+
 Typisk bruksområde er overvåkning av frysere, kjølerom, serverrom eller andre steder hvor temperaturavvik bør fanges opp raskt.
 
 ## 2. Eksempler på bruk
@@ -28,7 +30,10 @@ Etter 15 minutter uten verdi sender automasjonen et eget varsel om at sensoren e
 Ja, du kan sette et egendefinert navn som vises i varselet i stedet for det tekniske sensornavnet.
 
 **Varsler automasjonen kontinuerlig om temperaturen fortsatt er for høy?**
-Nei, automasjonen varsler ved selve overgangen (når temperaturen har vært for høy lenge nok). For ny varsling må temperaturen ha gått ned og opp igjen.
+Den varsler ved selve overgangen (når temperaturen har vært for høy lenge nok). Velger du en hjelper som «Feil siden», får du i tillegg en påminnelse onsdager kl. 09:00 når feilen har stått i 72 timer eller mer.
+
+**Er én påminnelse i uka nok for en fryser?**
+Maten kan være ødelagt lenge før det. Vil du ha den oftere, velg alle ukedager og sett «Feilen må ha stått i» til 24 timer.
 
 ## 4. Hva slags info trengs
 
@@ -46,7 +51,16 @@ Nei, automasjonen varsler ved selve overgangen (når temperaturen har vært for 
 | Terskel 2 (°C) | −15 | Temperatur over denne verdien i 60 minutter utløser varsel |
 | Pushover destination | pushover | Mottakergruppe for varselet |
 | Pushover prioritet | 0 | Prioritet for varselet (−2 = lavest, 2 = høyest) |
-| Pushover TTL (sekunder) | 604800 | Levetid for varselet (604800 = 7 dager) |
+| Levetid varsel (timer) | 168 | Hvor lenge varselet er synlig (168 = 7 dager). Er «Feil siden» valgt, er varselet i stedet synlig til neste påminnelse kan komme |
+
+**Påminnelse (valgfri):**
+
+| Innstilling | Standard | Forklaring |
+|---|---:|---|
+| Feil siden | (tomt) | Dato og klokke-hjelper (`input_datetime` med dato og klokkeslett), én per sensor. Tom = ingen påminnelse. **Sett den til 01.01.2000 kl. 00:00 når den er ny**, for en ny hjelper starter på «i dag» |
+| Ukedag(er) for påminnelse | Onsdag | |
+| Klokkeslett for påminnelse | 09:00 | |
+| Feilen må ha stått i (timer) | 72 | Nyere feil påminnes ikke |
 
 > **Merk om standardverdiene:** Standard terskel 1 er −5 °C og terskel 2 er −15 °C – disse er tilpasset fryserboks-overvåkning. Juster til aktuelt bruksområde.
 
@@ -58,11 +72,14 @@ Automasjonen overvåker én temperatursensor kontinuerlig via tre uavhengige tri
 2. **Terskel 2:** Temperaturen stiger over terskel 2 og holder seg der i minst 60 minutter → varsel sendes.
 3. **Ukjent:** Sensoren går i tilstand «ukjent» i minst 15 minutter → varsel sendes.
 
+4. **Påminnelse:** På valgt ukedag og klokkeslett sendes en påminnelse når feilen fortsatt står og har stått lenge nok.
+5. **I orden igjen:** Temperaturen er under begge grensene i 15 minutter → «Feil siden» nullstilles. Det sendes ikke varsel.
+
 Når en trigger utløses, bestemmes sensornavnet (egendefinert → friendly_name → entity_id) og et Pushover-varsel sendes.
 
 ## 7. Resultat
 
-Ingen entiteter skrives til. Resultatet er utelukkende et Pushover-varsel til valgt mottakergruppe.
+Resultatet er et Pushover-varsel til valgt mottakergruppe. Er «Feil siden» valgt, skrives tidspunktet feilen begynte dit. 01.01.2000 betyr «ingen feil».
 
 ## 8. Varsling
 
@@ -79,9 +96,17 @@ Varsling er aktiv som standard (pushover destination er satt til `pushover`).
 **Melding ved ukjent sensor (15 min):**
 > Temp ukjent for 15m.
 
+Med «Feil siden» valgt står det også: «Neste påminnelse: onsdag 13.1. kl. 09:00 hvis feilen står.»
+
+**Påminnelse:**
+> 🧊 Fryseskap 🧊 (påminnelse)
+> Temperaturen er fortsatt for høy: -2,9 °C (grense -5 °C). Feilen har stått siden 04.01. kl. 10:01 (8d 22h).
+>
+> Neste påminnelse: onsdag 20.1. kl. 09:00 hvis feilen står.
+
 ## 9. Annet
 
-Automasjonen er enkel og har ingen tilleggslogikk utover de tre triggerscenarioene.
+Påminnelsen følger samme regel som snøsmelt, tappevann, utelys og enhetsvarselet, så alt kommer samtidig.
 
 ## 10. Avansert
 
@@ -92,7 +117,15 @@ Automasjonen er enkel og har ingen tilleggslogikk utover de tre triggerscenarioe
 
 ### 10.2 Eksempler
 
-Ingen YAML-eksempler for denne automasjonen.
+```yaml
+alias: Fryseskap - Temperaturalarm
+use_blueprint:
+  path: surematu/temperature_sensor_alarm.yaml
+  input:
+    temp_sensor: sensor.fryseskap_temperatur
+    custom_sensor_name: Fryseskap
+    fault_since: input_datetime.fryseskap_temperaturfeil_siden   # valgfri, gir påminnelse
+```
 
 ### 10.3 Relevante automasjoner og script
 
@@ -105,10 +138,13 @@ Ingen YAML-eksempler for denne automasjonen.
 | Variabel | Beskrivelse |
 |---|---|
 | `sensor_name` | Sensornavnet som vises i varselet. Bruker egendefinert navn → friendly_name → entity_id |
+| `fault_now` | Om temperaturen er for høy eller ukjent akkurat nå |
+| `fault_ts`, `age_h` | Når feilen begynte, og hvor lenge den har stått |
+| `next_reminder_ts`, `alert_ttl_hours` | Når neste påminnelse kan komme, og hvor lenge varselet er synlig |
 
 ### 10.5 Feilhåndtering
 
-Ingen spesiell feilhåndtering utover de tre triggerscenarioene. Dersom Pushover ikke er konfigurert, vil utsending feile stille uten påvirkning på andre systemer.
+Påminnelsen sendes ikke hvis temperaturen er i orden akkurat da. Et nytt varsel etter omstart av Home Assistant beholder tidspunktet feilen begynte. En sensor som går til «utilgjengelig» (ikke «ukjent») gir ikke eget varsel, men er med i påminnelsen hvis feilen sto fra før. Dersom Pushover ikke er konfigurert, vil utsending feile stille uten påvirkning på andre systemer.
 
 ### 10.6 Varsling og debug info
 

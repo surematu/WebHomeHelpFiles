@@ -8,7 +8,7 @@ Du får én samlet oversikt over lavt batteri, enheter som ikke har rapportert p
 
 ## 2. Eksempler på bruk
 
-- **Lavt batteri:** Varsel onsdag morgen: «Kjøkkenvindu-sensor: 15 %, Dørklokke: 8 %»
+- **Lavt batteri:** Varsel onsdag kl. 09:00: «Kjøkkenvindu-sensor: 15 %, Dørklokke: 8 %»
 - **Signal mistet:** En temperatursensor på hytta har ikke rapportert på 3 dager. Varslet vises i ukentlig sjekk.
 - **Raskt signal-tap:** En sensor mistet kontakt for 5 timer siden. Du får varsel neste 4-timers syklus.
 - **Uptime Kuma offline:** En viktig tjeneste (f.eks. nettverkskamera) går offline → umiddelbart varsel.
@@ -26,7 +26,16 @@ Uptime Kuma er et verktøy for å overvåke om tjenester og nettsider er tilgjen
 Ja, du kan legge til enheter eller devices i ignore-listene. De vil da utelates fra alle rapporter.
 
 **Sender den varsel selv om alt er OK?**
-Nei, ved planlagt sjekk sendes kun varsel hvis det faktisk er noe å rapportere (lavt batteri, mistet signal, Uptime-avvik).
+Nei.
+
+**Når kommer påminnelsen?**
+Onsdager kl. 09:00, samme tid som for snøsmelt, tappevann og utelys. Den kommer bare når noe har stått i 72 timer eller mer. En feil som er nyere, er nettopp varslet. Når påminnelsen først sendes, viser den alt som står.
+
+**Og lavt batteri?**
+Lavt batteri har ikke noe eget varsel fra før. Det er derfor alltid med i onsdagssjekken, uansett hvor nytt det er.
+
+**Hvor lenge er varselet synlig?**
+Det første varselet er synlig til påminnelsen kan komme. Påminnelsen er synlig i en uke.
 
 **Får jeg varsel om en enhet som virker, men der verdien aldri endrer seg?**
 Nei. En enhet som svarer jevnlig regnes som sett, også når verdien er den samme hver gang (f.eks. en klokke ingen har rørt på noen timer). Enheter som står som «Utilgjengelig» eller «Ukjent» regnes ikke som sett.
@@ -61,8 +70,8 @@ Sensorer du velger som kritiske vil trigge umiddelbart varsel – uten å vente 
 
 | Innstilling | Standard | Forklaring |
 |---|---:|---|
-| Tid for planlagt sjekk | 09:05 | Klokkeslett for ukentlig sjekk |
-| Ukedag(er) | Onsdag | Ukedager sjekken kjøres |
+| Tid for planlagt sjekk | 09:00 | Klokkeslett for påminnelsen |
+| Ukedag(er) | Onsdag | Ukedager påminnelsen kan sendes. Ingen valgt = ingen påminnelse |
 
 **Filtrering (gjelder alle sjekkene):**
 
@@ -109,10 +118,17 @@ Sensorer du velger som kritiske vil trigge umiddelbart varsel – uten å vente 
 | Pushover prioritet – generell | 0 | Prioritet for vanlige varsler |
 | Pushover prioritet – kritisk offline | 1 | Prioritet når kritisk Uptime-sensor går offline |
 | Pushover prioritet – kritisk online | −1 | Prioritet når kritisk Uptime-sensor er online igjen |
-| Levetid varsel (timer) | 168 | Hvor lenge varselet er synlig før det forsvinner (168 timer = 7 dager) |
+| Levetid varsel (timer) | 0 | 0 = automatisk: synlig til neste påminnelse kan komme, og 24 timer for «online igjen». Et tall gir fast levetid |
 | Legg til debug-detaljer | false | Legg til ekstra sporingsinformasjon i meldingen |
 
 ## 6. Funksjonsbeskrivelse
+
+**Planlagt sjekk (påminnelsen):**
+Sendes bare når minst én av disse er sann:
+
+- en enhet har vært borte lenger enn `max_age` (72 timer)
+- noe i Uptime Kuma har vært offline like lenge, eller var offline allerede da Home Assistant startet (tiden er da ukjent, og står som «minst …»)
+- en enhet har lavt batteri
 
 **Planlagt/manuell sjekk:**
 Én samlet melding sendes med alle funn fra de fire delene:
@@ -150,6 +166,8 @@ Varsling er aktiv som standard (pushover destination er satt til `pushover`).
 >
 > Ikke sett siste 72h (| tid siden sist sett):
 > - Hytte-sensor | 4d 2h
+>
+> Neste påminnelse: onsdag 13.1. kl. 09:00 hvis feilen står.
 
 **Nylig mistet signal:**
 > 🔴 Sensor (Bad) mistet signal
@@ -258,6 +276,8 @@ Ingen YAML-eksempler for denne automasjonen.
 | Uptime-statuslinjer | Formaterte linjer per Uptime Kuma-sensor |
 | `last_seen_threshold_hours` | Nedre grense i hele timer. Automasjoner laget før juli 2026 har grensen lagret som varighet (`hours`/`minutes`/`seconds`). Den leses nå riktig, minst 4 timer |
 | `device_activity_index` | Per enhet: hvilken entitet som sist ga livstegn (`winner_entity`), og hvordan (`winner_source`, f.eks. `state:last_seen_entity` eller `meta:last_reported`). `sist_txt` er teksten som vises, `tapt` = 1 når tiden er tapt, `stille` = antall 4-timers sjekker på rad uten livstegn, `lenge` = 1 når den hører til i «langsomt signal» |
+| `faults_since`, `next_reminder_ts`, `alert_ttl_hours` | Når feilene som står nå begynte, når neste påminnelse kan komme, og hvor lenge varselet er synlig |
+| `reminder_due` | Om den planlagte sjekken har noe som er gammelt nok til å sendes |
 | `last_seen_map`, `memory_new` | Minnet slik det ble lest, og slik det blir skrevet |
 
 ### 10.5 Feilhåndtering
@@ -265,6 +285,9 @@ Ingen YAML-eksempler for denne automasjonen.
 | Situasjon | Håndtering |
 |---|---|
 | Ingen avvik funnet | Ingen varsel sendes |
+| Planlagt sjekk, og alt er nyere enn 72 timer | Ingen varsel sendes. Feilene er varslet fra før |
+| Home Assistant er nede onsdag kl. 09:00 | Påminnelsen den uka uteblir |
+| Home Assistant ble startet rett før onsdag kl. 09:00 | Enhetene får først 4 timer på seg. De varsles da i 4-timers sjekken samme dag |
 | Entitet utilgjengelig | Hoppes over, inngår ikke i rapport |
 | Kritisk Uptime-sensor endrer status | Umiddelbart varsel med kritisk prioritet |
 

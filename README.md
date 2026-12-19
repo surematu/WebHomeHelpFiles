@@ -116,7 +116,7 @@ Detaljert funksjonsbeskrivelse:
 
 Samler overvåkning av batteridrevne enheter og Uptime Kuma-tjenester i én Pushover-varsling:
 
-- **Planlagt/manuell sjekk (standard: onsdag 09:05):** Sender én samlet varsling med batterinivå, langsomt signal og full Uptime Kuma-status.
+- **Påminnelse (standard: onsdag kl. 09:00):** Sendes bare når noe har stått i 72 timer, eller en enhet har lavt batteri. Viser da batterinivå, langsomt signal og full Uptime Kuma-status.
 - **Rask sjekk (hver 4. time):** Sender varsling om nylig mistet batterisignal og Uptime Kuma-enheter som nettopp gikk offline.
 - **Kritisk Uptime-sensor:** Utløser øyeblikkelig varsling ved statusendring.
 - **Etter omstart:** Viser når enheten sist ble sett, også fra før omstarten, når en tekst-hjelper er valgt som minne.
@@ -152,6 +152,7 @@ Sender Pushover-varsel hvis en temperatursensor:
 - Går over terskel 1 i 15 minutter
 - Går over terskel 2 i 60 minutter
 - Går til ukjent tilstand i 15 minutter
+- Fortsatt er for varm eller borte onsdag kl. 09:00, og har vært det i 72 timer (valgfri påminnelse)
 
 Typisk bruk: overvåkning av frysere, kjølerom eller serverrom.
 
