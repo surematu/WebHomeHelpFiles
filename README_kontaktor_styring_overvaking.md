@@ -183,6 +183,7 @@ Er kursen ute av drift, settes feilteksten til «OK» og feil-hjelperen til AV, 
 |---|---|
 | Reléet svarer ikke | `Ingen kontakt med reléet` |
 | Feil tilstand | `Er av, men skal være på` eller `Er på, men skal være av` |
+| Slått på igjen, men ikke bekreftet i orden ennå | `Er på igjen. Venter på at lasten kommer`, eller `Er på igjen. Venter på at målingene er i orden` når lasten ikke måles |
 | Spole | `Lav spoleeffekt (0,0 W, normalt 1,7 W)` |
 | Ingen last | `Mangler last (0,1 kW, normalt 6,5 kW)` |
 | Ikke full last | `Ikke nådd full last på 72 timer (nå 5,9 kW, normalt 8,7 kW)` |
@@ -315,6 +316,7 @@ use_blueprint:
 | Ønsket tilstand snur mens automasjonen venter eller måler | Utgangen kobles ikke. Neste kjøring i køen tar den nye tilstanden |
 | Ønsket tilstand pulser raskere enn forsinkelsene | Ingen feil meldes i pulsene |
 | Annet forbruk endrer seg samtidig med koblingen | Sprangkontrollen blir «uklar». Feil krever flere koblinger på rad |
+| Kontaktoren var av eller utilgjengelig, og er slått på igjen | Feilen står til målingene er i orden, med teksten «Er på igjen. Venter på at lasten kommer». Kommer lasten ikke, blir teksten «Mangler last» når forsinkelsen er ute |
 | Reléet kommer tilbake fra utilgjengelig, men er av | Feilteksten rettes kl. 08:55, før fellesroboten sender påminnelsen |
 | Kontaktoren slås av mens lasten eller spolen mangler | Feilen blir stående til kontaktoren er på igjen og målingen er i orden (bare med feiltekst-hjelper) |
 | Feil står allerede når Home Assistant starter | Fanges av oppstartsjekken (feil tilstand, spole, henger inne, vern) |
@@ -356,17 +358,23 @@ Testet 15.12.2026 i Home Assistant med prøve-entiteter (prøvebryter, prøve-ho
 
 Ikke testet: oppstartsjekken med «Følger en entitet», «feil tilstand» over 5 minutter, retting etter manuell betjening, og ventetid før innkobling på et anlegg i drift.
 
-### 10.9 Endret i 2026.12.06 (19.12.2026)
+### 10.9 Endret i 2026.12.07 (19.12.2026)
+
+- Ny feiltekst «Er på igjen. Venter på at lasten kommer». Før sto det «Er av, men skal være på» til lasten kom eller «Mangler last» slo inn (60 minutter for beredere), selv om kontaktoren var på.
+- Bare tekst. Når det varsles og når feilen går bort er som før. Krever fellesrobot 2026.12.04, ellers sendes det et ekstra varsel når teksten endrer seg. Hent derfor inn fellesroboten først.
+- Testet i en egen Home Assistant (2026.10.4): bereder og snøsmelt, med og uten last, spolefeil i tillegg, reléet borte igjen mens den venter, behovet går av, og onsdagspåminnelse.
+
+### 10.10 Endret i 2026.12.06 (19.12.2026)
 
 - Nytt valg «Ute av drift». Uten det virker alt som før.
 - Ny sjekk «Måling mangler» (2 timer, 0 = av). Manglet målingen allerede da Home Assistant startet, fanges den av sjekken hvert 15. minutt (med styring) eller kl. 08:55 (med feiltekst).
 - Testet i en egen Home Assistant (2026.10.4): ute av drift for bereder og snøsmelt, robot av og på imens, slått på for hånd, i drift igjen, måling borte kort og lenge, måling som mangler fra start, og hele reléet borte.
 
-### 10.10 Endret i 2026.12.05 (19.12.2026)
+### 10.11 Endret i 2026.12.05 (19.12.2026)
 
 - Bare tekst: valget «Alltid PÅ» sier nå at roboten bare slår på kontaktoren når «Styr utgangen etter ønsket tilstand» er på.
 
-### 10.11 Endret i 2026.12.04 (19.12.2026)
+### 10.12 Endret i 2026.12.04 (19.12.2026)
 
 - Nye valg: «Feiltekst-hjelper» og «Fellesrobot». Uten dem virker alt som før.
 - Testet i en egen Home Assistant (2026.10.4) med prøve-entiteter, se [README_kontaktor_fellesfeil.md](./README_kontaktor_fellesfeil.md) §10.7.

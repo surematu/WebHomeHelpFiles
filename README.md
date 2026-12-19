@@ -117,7 +117,7 @@ Detaljert funksjonsbeskrivelse:
 Samler overvåkning av batteridrevne enheter og Uptime Kuma-tjenester i én Pushover-varsling:
 
 - **Påminnelse (standard: onsdag kl. 09:00):** Sendes bare når noe har stått i 72 timer, eller en enhet har lavt batteri. Viser da batterinivå, langsomt signal og full Uptime Kuma-status.
-- **Rask sjekk (hver 4. time):** Sender varsling om nylig mistet batterisignal og Uptime Kuma-enheter som nettopp gikk offline.
+- **Rask sjekk (hver 4. time):** Sender varsling om enheter som ikke har gitt livstegn på 5 timer, og Uptime Kuma-enheter som nettopp gikk offline.
 - **Kritisk Uptime-sensor:** Utløser øyeblikkelig varsling ved statusendring.
 - **Etter omstart:** Viser når enheten sist ble sett, også fra før omstarten, når en tekst-hjelper er valgt som minne.
 - Hvis en enhet er nevnt i en tidligere liste i samme varsel, vises den ikke på nytt i senere lister.
