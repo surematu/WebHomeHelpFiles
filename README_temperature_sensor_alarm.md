@@ -24,7 +24,10 @@ Terskel 1 utløser varsel etter 15 minutter over grensen. Terskel 2 brukes gjern
 Ja, alle terskler stilles inn i innstillingene når du oppretter automasjonen.
 
 **Hva skjer om sensoren ikke rapporterer lenger?**
-Etter 15 minutter uten verdi sender automasjonen et eget varsel om at sensoren er ukjent.
+Når sensoren har vært «ukjent» eller «utilgjengelig» i 15 minutter, sender automasjonen et eget varsel om det.
+
+**Hva om fryseren alt er for varm når Home Assistant starter, for eksempel etter et strømbrudd?**
+Da kommer varselet innen en halvtime (terskel 1) eller to timer (terskel 2). Det krever at «Feil siden» er valgt.
 
 **Kan jeg bruke ett varselnavn som er enklere å forstå enn sensor-ID-en?**
 Ja, du kan sette et egendefinert navn som vises i varselet i stedet for det tekniske sensornavnet.
@@ -66,14 +69,14 @@ Maten kan være ødelagt lenge før det. Vil du ha den oftere, velg alle ukedage
 
 ## 6. Funksjonsbeskrivelse
 
-Automasjonen overvåker én temperatursensor kontinuerlig via tre uavhengige triggere:
+Automasjonen overvåker én temperatursensor hele tiden:
 
 1. **Terskel 1:** Temperaturen stiger over terskel 1 og holder seg der i minst 15 minutter → varsel sendes.
 2. **Terskel 2:** Temperaturen stiger over terskel 2 og holder seg der i minst 60 minutter → varsel sendes.
-3. **Ukjent:** Sensoren går i tilstand «ukjent» i minst 15 minutter → varsel sendes.
-
+3. **Sensoren svarer ikke:** Sensoren er «ukjent» eller «utilgjengelig» i minst 15 minutter → varsel sendes.
 4. **Påminnelse:** På valgt ukedag og klokkeslett sendes en påminnelse når feilen fortsatt står og har stått lenge nok.
 5. **I orden igjen:** Temperaturen er under begge grensene i 15 minutter → «Feil siden» nullstilles. Det sendes ikke varsel.
+6. **Sikkerhetsnett:** Hvert kvarter sjekkes det om det står en feil som ikke er varslet, for eksempel fordi det alt var for varmt da Home Assistant startet. Holder feilen seg like lenge som over, sendes varselet. Det samme nettet nullstiller «Feil siden» hvis temperaturen kom i orden mens Home Assistant var av. Krever at «Feil siden» er valgt.
 
 Når en trigger utløses, bestemmes sensornavnet (egendefinert → friendly_name → entity_id) og et Pushover-varsel sendes.
 
@@ -93,8 +96,8 @@ Varsling er aktiv som standard (pushover destination er satt til `pushover`).
 **Melding ved terskel 2 (60 min):**
 > Temp over −15 °C for 60m.
 
-**Melding ved ukjent sensor (15 min):**
-> Temp ukjent for 15m.
+**Melding når sensoren ikke svarer (15 min):**
+> Sensoren har ikke svart på 15 minutter, så temperaturen er ukjent.
 
 Med «Feil siden» valgt står det også: «Neste påminnelse: onsdag 13.1. kl. 09:00 hvis feilen står.»
 
@@ -139,12 +142,15 @@ use_blueprint:
 |---|---|
 | `sensor_name` | Sensornavnet som vises i varselet. Bruker egendefinert navn → friendly_name → entity_id |
 | `fault_now` | Om temperaturen er for høy eller ukjent akkurat nå |
+| `net_kind` | Hva sikkerhetsnettet fant: `unknown`, `alarm_1`, `alarm_2` eller `ok` |
+| `alarm_kind` | Hvilket varsel som sendes: `alarm_1`, `alarm_2`, `unknown` eller tom |
+| `same_fault` | Sensoren byttet mellom «ukjent» og «utilgjengelig». Det er samme feil og varsles ikke på nytt |
 | `fault_ts`, `age_h` | Når feilen begynte, og hvor lenge den har stått |
 | `next_reminder_ts`, `alert_ttl_hours` | Når neste påminnelse kan komme, og hvor lenge varselet er synlig |
 
 ### 10.5 Feilhåndtering
 
-Påminnelsen sendes ikke hvis temperaturen er i orden akkurat da. Et nytt varsel etter omstart av Home Assistant beholder tidspunktet feilen begynte. En sensor som går til «utilgjengelig» (ikke «ukjent») gir ikke eget varsel, men er med i påminnelsen hvis feilen sto fra før. Dersom Pushover ikke er konfigurert, vil utsending feile stille uten påvirkning på andre systemer.
+Påminnelsen sendes ikke hvis temperaturen er i orden akkurat da. Et nytt varsel etter omstart av Home Assistant beholder tidspunktet feilen begynte. Faller sensoren ut et øyeblikk mens alarmen venter, begynner ventetiden på nytt. Har flere sensorer samme enhet, for eksempel tre følere på én Shelly, kommer det ett varsel per sensor når enheten faller ut. Automasjonen kjører i modus `parallel`, fordi sikkerhetsnettet venter i 15 eller 60 minutter. Dersom Pushover ikke er konfigurert, vil utsending feile stille uten påvirkning på andre systemer.
 
 ### 10.6 Varsling og debug info
 

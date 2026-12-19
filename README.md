@@ -151,7 +151,7 @@ Detaljert funksjonsbeskrivelse:
 Sender Pushover-varsel hvis en temperatursensor:
 - Går over terskel 1 i 15 minutter
 - Går over terskel 2 i 60 minutter
-- Går til ukjent tilstand i 15 minutter
+- Er «ukjent» eller «utilgjengelig» i 15 minutter
 - Fortsatt er for varm eller borte onsdag kl. 09:00, og har vært det i 72 timer (valgfri påminnelse)
 
 Typisk bruk: overvåkning av frysere, kjølerom eller serverrom.
