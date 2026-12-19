@@ -95,7 +95,8 @@ blueprint:
           name: Feil siden
           description: >
             Dato og klokke-hjelper (input_datetime med både dato og klokkeslett). Husker når feilen begynte.
-            Bruk én egen hjelper per sensor. Tom = ingen påminnelse.
+            Bruk én egen hjelper per sensor, og sett den til 01.01.2000 kl. 00:00 når den er ny (= ingen feil).
+            Tom = ingen påminnelse.
           default: []
           selector:
             entity:

@@ -57,7 +57,7 @@ Maten kan være ødelagt lenge før det. Vil du ha den oftere, velg alle ukedage
 
 | Innstilling | Standard | Forklaring |
 |---|---:|---|
-| Feil siden | (tomt) | Dato og klokke-hjelper (`input_datetime` med dato og klokkeslett), én per sensor. Tom = ingen påminnelse |
+| Feil siden | (tomt) | Dato og klokke-hjelper (`input_datetime` med dato og klokkeslett), én per sensor. Tom = ingen påminnelse. **Sett den til 01.01.2000 kl. 00:00 når den er ny**, for en ny hjelper starter på «i dag» |
 | Ukedag(er) for påminnelse | Onsdag | |
 | Klokkeslett for påminnelse | 09:00 | |
 | Feilen må ha stått i (timer) | 72 | Nyere feil påminnes ikke |
