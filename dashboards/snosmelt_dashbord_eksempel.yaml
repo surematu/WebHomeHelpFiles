@@ -32,7 +32,7 @@
 #       - user: <bruker-ID>            # Innstillinger → Personer → Brukere → ID
 # og fjern det når løsningen er godkjent.
 #
-# Versjon: 2026.12.01
+# Versjon: 2026.12.02
 
 views:
   # ===========================================================================
@@ -920,12 +920,15 @@ views:
           # Feilboks rett under kontaktoren. Skjult når alt er i orden.
           #   Rød  = hva som er feil (feilteksten fra roboten)
           #   Gul  = roboten er slått av (i manuell)
+          #   Blå  = ute av drift
           # Kopier den sammen med kortet over.                     # TILPASS
           - type: markdown
             text_only: true
             content: |-
               {% set feil = states('input_text.tavle_a_kontaktor_1_feiltekst') %}
-              {% if not is_state('automation.tavle_a_kontaktor_1_robot', 'on') %}
+              {% if is_state('input_boolean.tavle_a_kontaktor_1_ute_av_drift', 'on') %}
+              <ha-alert alert-type="info" title="Ute av drift">Kursen er tatt ut av drift. Den slås ikke på, og det varsles ikke.</ha-alert>
+              {% elif not is_state('automation.tavle_a_kontaktor_1_robot', 'on') %}
               <ha-alert alert-type="warning" title="I manuell">Roboten er slått av, så kursen styres og overvåkes ikke.</ha-alert>
               {% elif feil not in ['OK', 'unknown', 'unavailable', ''] %}
               <ha-alert alert-type="error" title="Feil">{{ feil | replace(' · ', '<br>') }}</ha-alert>
@@ -936,6 +939,9 @@ views:
                   - condition: state
                     entity: automation.tavle_a_kontaktor_1_robot         # TILPASS
                     state_not: "on"
+                  - condition: state
+                    entity: input_boolean.tavle_a_kontaktor_1_ute_av_drift   # TILPASS
+                    state: "on"
                   - condition: state
                     entity: input_text.tavle_a_kontaktor_1_feiltekst     # TILPASS
                     state_not: ["OK", "unknown", "unavailable"]
@@ -970,6 +976,8 @@ views:
               - type: simple-entity                                 # bare visning, kan ikke redigeres
                 entity: input_text.tavle_a_kontaktor_1_feiltekst    # TILPASS
                 name: Feiltekst
+              - entity: input_boolean.tavle_a_kontaktor_1_ute_av_drift   # TILPASS (sløyfes hvis ikke i bruk)
+                name: Ute av drift
               - entity: automation.tavle_a_kontaktor_1_robot   # TILPASS
                 name: Robot
                 secondary_info: last-triggered

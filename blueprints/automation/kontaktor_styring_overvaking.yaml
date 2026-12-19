@@ -23,6 +23,12 @@ blueprint:
     - Hovedmåler: for kontaktorer uten egen måler. Ser om tavlas hovedmåler ligger over
       kontaktorens egen last mens den er PÅ, og om måleren gjør et sprang når
       kontaktoren kobles inn og ut. Kontaktoren kobles aldri ekstra bare for å måle.
+    - Måling mangler: en sensor som er valgt (spole, last eller hovedmåler) har vært borte
+      lenge. Da ser ikke sjekkene over noe.
+
+    Ute av drift (valgfri): en bryter-hjelper for en kurs som er defekt eller ikke i bruk.
+    Når den er PÅ, slås ikke kontaktoren på, den slås av hvis noen slår den på (når
+    automasjonen styrer), og det varsles ikke.
 
     Pulsing: automasjonen pulser ikke selv. Skal en last pulses, gjør noe annet det ved
     å skru «ønsket tilstand»-entiteten av og på. Sjekkene gjelder bare mens kontaktoren
@@ -38,7 +44,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_styring_overvaking.md
 
-    Blueprint versjon: 2026.12.05
+    Blueprint versjon: 2026.12.06
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_styring_overvaking.yaml
@@ -181,6 +187,19 @@ blueprint:
           selector:
             entity:
               domain: input_text
+
+        out_of_service:
+          name: Ute av drift (input_boolean) (valgfri)
+          description: >
+            Bryter-hjelper for en kurs som er defekt eller ikke i bruk. PÅ = kontaktoren
+            slås ikke på, den slås av hvis noen slår den på (bare når «Styr utgangen» er
+            på), og det varsles ikke om kursen. La automasjonen stå på.
+            Navn: «<navn i varsel> Ute av drift». Entitets-ID må være
+            input_boolean.<bryter-ID>_ute_av_drift, ellers finner ikke fellesroboten den.
+          default: []
+          selector:
+            entity:
+              domain: input_boolean
 
     spole:
       name: Spole (Valgfri)
@@ -604,6 +623,20 @@ blueprint:
       icon: mdi:cog
       collapsed: true
       input:
+        measure_missing_h:
+          name: Måling mangler – forsinkelse før feil (timer)
+          description: >
+            Feil når en valgt sensor (spole, last eller hovedmåler) har vært utilgjengelig
+            eller ukjent så lenge, mens reléet svarer. 0 = sjekken er av.
+          default: 2
+          selector:
+            number:
+              min: 0
+              max: 168
+              step: 1
+              unit_of_measurement: timer
+              mode: box
+
         varsel_ved_manuell_kjoring:
           name: Send varsel ved manuell kjøring
           description: >
@@ -642,6 +675,7 @@ trigger_variables:
   tv_main_counter: !input main_step_counter
   tv_latch: !input fault_latch
   tv_text: !input fault_text
+  tv_measure_missing_h: !input measure_missing_h
 
 triggers:
   # Kontaktoren står ikke slik ønsket tilstand sier.
@@ -749,6 +783,25 @@ triggers:
     for:
       minutes: !input protection_delay_min
 
+  # En valgt måling har vært borte lenge, mens reléet svarer.
+  - trigger: template
+    id: fault_measure
+    value_template: >-
+      {{ (tv_measure_missing_h | float(0)) > 0 and states(tv_switch) in ['on', 'off']
+         and ((tv_coil is string and tv_coil != '' and (tv_coil_expected | float(0)) > 0 and not is_number(states(tv_coil)))
+              or (tv_power is string and tv_power != '' and (tv_power_full | float(0)) > 0 and not is_number(states(tv_power)))
+              or (tv_main is string and tv_main != '' and (tv_main_expected | float(0)) > 0 and not is_number(states(tv_main)))) }}
+    for:
+      hours: !input measure_missing_h
+
+  # Kursen tas ut av drift, eller settes i drift igjen.
+  - trigger: state
+    entity_id: !input out_of_service
+    to:
+      - "on"
+      - "off"
+    id: out_changed
+
   # Bekreftet OK: kontaktoren er PÅ og målingene er normale (eller AV uten last når den
   # ikke skal være alltid PÅ). Bare aktuell når feil-hjelperen står PÅ, slik at
   # sporloggen ikke fylles med kjøringer som ikke gjør noe.
@@ -765,8 +818,13 @@ triggers:
       {% set prot = ([tv_protection] if tv_protection is string else (tv_protection or [])) | reject('eq', '') | list %}
       {% set prot_ok = prot | select('is_state', 'on') | list | count == 0 %}
       {% set ok_pct = (tv_not_full_pct | float(0)) if (tv_not_full_pct | float(0)) > 0 else (tv_no_load_pct | float(10)) %}
-      {% if not latch_on %}
+      {% set has_main = tv_main is string and tv_main != '' and (tv_main_expected | float(0)) > 0 %}
+      {% set missing = (has_coil and not is_number(states(tv_coil))) or (has_power and not is_number(states(tv_power))) or (has_main and not is_number(states(tv_main))) %}
+      {% if not latch_on or missing %}
         false
+      {% elif has_text and states(tv_text) is match('Måling mangler[^·]*$') %}
+        {# Bare målingen manglet. Den er tilbake, og da holder det. #}
+        {{ states(tv_switch) in ['on', 'off'] }}
       {% elif is_state(tv_switch, 'on') %}
         {% set coil_ok = (not has_coil) or (states(tv_coil) | float(-1)) >= ((tv_coil_expected | float(0)) * (tv_coil_min_pct | float(30)) / 100) %}
         {% set power_ok = (not has_power) or (states(tv_power) | float(-1)) >= ((tv_power_full | float(0)) * ok_pct / 100) %}
@@ -817,6 +875,8 @@ actions:
       io_fault_latch: !input fault_latch
       io_fault_text: !input fault_text
       io_common_robot: !input common_robot
+      io_out_of_service: !input out_of_service
+      io_measure_missing_h: !input measure_missing_h
       io_coil: !input coil_sensor
       io_coil_expected: !input coil_expected
       io_coil_min_pct: !input coil_min_pct
@@ -869,6 +929,8 @@ actions:
           'fault_not_full': 'Overvåking: lasten har ikke nådd full effekt i hele perioden',
           'fault_stuck_on': 'Overvåking: last mens kontaktoren er AV i hele forsinkelsen',
           'fault_protection': 'Overvåking: reléet har meldt vern i hele forsinkelsen',
+          'fault_measure': 'Overvåking: en måling har vært borte i hele forsinkelsen',
+          'out_changed': 'Kursen ble tatt ut av drift, eller satt i drift igjen',
           'ok_verified': 'Overvåking: kontaktoren bekreftet OK i 2 minutter',
           'retry_check': 'Styring: sikkerhetssjekk hvert 15. minutt',
           'scheduled_check': 'Planlagt sjekk',
@@ -910,6 +972,47 @@ actions:
     variables:
       common_active: "{{ has_text and io_common_robot is string and (io_common_robot | trim) != '' and is_state(io_common_robot, 'on') }}"
       own_notify: "{{ (pushover_destination | string | trim) != '' and not common_active }}"
+
+  # Ute av drift: kursen skal stå av, og det varsles ikke. Feilteksten settes til «OK», så
+  # feilsensorer og tavlestatus ikke teller den. Resten av automasjonen kjøres ikke.
+  - alias: Steg 4-C – Er kursen ute av drift
+    variables:
+      out_of_service: "{{ io_out_of_service is string and (io_out_of_service | trim) != '' and is_state(io_out_of_service, 'on') }}"
+
+  - alias: Steg 4-D – Ute av drift – hold av, rydd feil og avslutt
+    if:
+      - condition: template
+        value_template: "{{ out_of_service }}"
+    then:
+      - alias: Steg 4-D1 – Slå av kontaktoren hvis den er på (bare når automasjonen styrer)
+        if:
+          - condition: template
+            value_template: "{{ control_active and is_state(io_switch, 'on') }}"
+        then:
+          - action: switch.turn_off
+            target:
+              entity_id: "{{ io_switch }}"
+            continue_on_error: true
+      - alias: Steg 4-D2 – Slå av feil-hjelper
+        if:
+          - condition: template
+            value_template: "{{ has_latch and is_state(io_fault_latch, 'on') }}"
+        then:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: "{{ io_fault_latch }}"
+      - alias: Steg 4-D3 – Feiltekst «OK»
+        if:
+          - condition: template
+            value_template: "{{ has_text and states(io_fault_text) != 'OK' }}"
+        then:
+          - action: input_text.set_value
+            target:
+              entity_id: "{{ io_fault_text }}"
+            data:
+              value: OK
+            continue_on_error: true
+      - stop: Kursen er ute av drift. Den slås ikke på, og det varsles ikke.
 
   - alias: Steg 5 – Grenser regnet ut fra forventet verdi og prosent
     variables:
@@ -1234,6 +1337,17 @@ actions:
       should_be_off: "{{ (io_expected == 'folger' and has_desired and not is_state(io_desired, 'on')) }}"
       protection_on: >-
         {{ protection_list | select('is_state', 'on') | map('state_attr', 'friendly_name') | list }}
+      measures_missing: >-
+        {{ (['spole'] if has_coil and not is_number(states(io_coil)) else [])
+           + (['last'] if has_power and not is_number(states(io_power)) else [])
+           + (['hovedmåler'] if has_main and not is_number(states(io_main)) else []) }}
+      # Hvor lenge den målingen som har vært borte lengst, har vært borte (timer).
+      measures_missing_h: >-
+        {% set ns = namespace(h=0) %}
+        {% for brukt, e in [(has_coil, io_coil), (has_power, io_power), (has_main, io_main)] if brukt and not is_number(states(e)) %}
+          {% set ns.h = [ns.h, ((as_timestamp(now()) - as_timestamp(states[e].last_changed)) / 3600) if states[e] is not none else 999] | max %}
+        {% endfor %}
+        {{ ns.h | round(1) }}
 
   - alias: Steg 10 – Hvilke feil står akkurat nå
     variables:
@@ -1246,6 +1360,7 @@ actions:
       fault_now_not_full: "{{ has_not_full and switch_state_now == 'on' and (power_value | float(-1)) >= 0 and (power_value | float(0)) < (not_full_limit | float(0)) }}"
       fault_now_stuck: "{{ has_power and switch_state_now == 'off' and (power_value | float(0)) > (stuck_limit | float(0)) }}"
       fault_now_protection: "{{ has_protection and (protection_on | count) > 0 }}"
+      fault_now_measure: "{{ (measures_missing | count) > 0 and switch_state_now in ['on', 'off'] and (io_measure_missing_h | float(0)) > 0 and (measures_missing_h | float(0)) >= (io_measure_missing_h | float(0)) }}"
 
   - alias: Steg 11 – Overvåkingstabell – målt verdi mot grense for hver sjekk
     variables:
@@ -1258,7 +1373,8 @@ actions:
           {'sjekk': 'Henger inne', 'i_bruk': has_power, 'malt': power_value, 'grense': 'maks ' ~ stuck_limit ~ ' når av', 'feil_na': fault_now_stuck},
           {'sjekk': 'Vern', 'i_bruk': has_protection, 'malt': protection_on, 'grense': 'ingen på', 'feil_na': fault_now_protection},
           {'sjekk': 'Hovedmåler – minstenivå', 'i_bruk': has_main_min, 'malt': main_value, 'grense': 'minst ' ~ main_limit ~ ' når på', 'feil_na': fault_now_main_low},
-          {'sjekk': 'Hovedmåler – sprangkontroll', 'i_bruk': has_main_step, 'malt': main_fail_count ~ ' på rad uten sprang', 'grense': 'under ' ~ io_step_fail_count, 'feil_na': fault_now_step}
+          {'sjekk': 'Hovedmåler – sprangkontroll', 'i_bruk': has_main_step, 'malt': main_fail_count ~ ' på rad uten sprang', 'grense': 'under ' ~ io_step_fail_count, 'feil_na': fault_now_step},
+          {'sjekk': 'Måling mangler', 'i_bruk': (has_coil or has_power or has_main) and (io_measure_missing_h | float(0)) > 0, 'malt': ((measures_missing | join(' og ')) ~ ' borte i ' ~ measures_missing_h ~ ' t') if (measures_missing | count) > 0 else 'alle svarer', 'grense': io_measure_missing_h ~ ' t', 'feil_na': fault_now_measure}
         ] }}
 
   - alias: Steg 12 – Er kontaktoren bekreftet OK akkurat nå
@@ -1266,9 +1382,13 @@ actions:
       main_blocks_ok: "{{ fault_now_main_low or fault_now_step }}"
       # Mangler lasten eller spolen, er det ikke i orden bare fordi kontaktoren er slått av.
       needs_on_for_ok: "{{ has_text and switch_state_now != 'on' and states(io_fault_text) is search('Mangler last|Lav spoleeffekt|Ikke nådd full last|Hovedmåler viser') }}"
+      # Var det bare en måling som manglet, er det i orden når den er tilbake.
+      only_measure_before: "{{ has_text and states(io_fault_text) is match('Måling mangler[^·]*$') }}"
       ok_now: >-
-        {% if main_blocks_ok or needs_on_for_ok or fault_now_not_on or fault_now_not_off %}
+        {% if main_blocks_ok or needs_on_for_ok or fault_now_not_on or fault_now_not_off or (measures_missing | count) > 0 %}
           {{ false }}
+        {% elif only_measure_before %}
+          {{ switch_state_now in ['on', 'off'] and not fault_now_coil_low and not fault_now_stuck and not fault_now_protection }}
         {% elif switch_state_now == 'on' %}
           {{ (not has_coil or (coil_value | float(-1)) >= (coil_limit | float(0)))
              and (not has_power or (power_value | float(-1)) >= (ok_power_limit | float(0)))
@@ -1323,6 +1443,7 @@ actions:
         {% if fault_now_no_load %}{% set ns.l = ns.l + ['Ingen last nå: ' ~ power_value ~ ' (grense ' ~ no_load_limit ~ ').'] %}{% endif %}
         {% if fault_now_stuck %}{% set ns.l = ns.l + ['Kontaktoren er AV, men det måles last: ' ~ power_value ~ '.'] %}{% endif %}
         {% if fault_now_protection %}{% set ns.l = ns.l + ['Vern: ' ~ (protection_on | join(', ')) ~ '.'] %}{% endif %}
+        {% if fault_now_measure %}{% set ns.l = ns.l + ['Måling mangler: ' ~ (measures_missing | join(' og ')) ~ '.'] %}{% endif %}
         {% if latch_was_on and ns.l | length == 0 %}{% set ns.l = ns.l + ['Feil er registrert tidligere, og kontaktoren er ikke bekreftet OK siden (f.eks. ikke nådd full last).'] %}{% endif %}
         {{ ns.l }}
 
@@ -1332,7 +1453,7 @@ actions:
   - alias: Steg 15 – Oppstartsjekk – trengs den
     variables:
       startup_check_needed: >-
-        {{ trigger_id in ['automation_enabled', 'ha_start'] and not latch_was_on
+        {{ trigger_id in ['automation_enabled', 'ha_start', 'out_changed'] and not latch_was_on
            and (fault_now_not_on or fault_now_coil_low or fault_now_stuck or fault_now_protection) }}
       startup_wait_min: >-
         {% set ns = namespace(m=[1]) %}
@@ -1389,7 +1510,10 @@ actions:
 
   - alias: Steg 17-C – Ny feil i denne kjøringen
     variables:
-      new_fault: "{{ startup_fault or (fault_still_stands and trigger_id in ['fault_wrong_state', 'fault_coil_low', 'fault_no_load', 'fault_not_full', 'fault_stuck_on', 'fault_protection', 'fault_main_low']) }}"
+      # Manglet målingen allerede da Home Assistant startet, slår ikke triggeren ut. Da
+      # fanges den av den faste sjekken (hvert 15. minutt, eller kl. 08:55).
+      measure_fault: "{{ (trigger_id == 'fault_measure' and (measures_missing | count) > 0 and switch_state_now in ['on', 'off']) or (fault_now_measure and (trigger_id in ['retry_check', 'text_refresh', 'scheduled_check'] and not (has_text and text_before is search('Måling mangler')) and not (not has_text and latch_was_on))) }}"
+      new_fault: "{{ startup_fault or measure_fault or (fault_still_stands and trigger_id in ['fault_wrong_state', 'fault_coil_low', 'fault_no_load', 'fault_not_full', 'fault_stuck_on', 'fault_protection', 'fault_main_low']) }}"
       # Feil-hjelperen står PÅ, men feilteksten er ikke skrevet ennå (første kjøring etter oppsett).
       text_missing: "{{ has_text and latch_was_on and text_before in ['OK', '', 'unknown', 'unavailable'] }}"
 
@@ -1414,11 +1538,14 @@ actions:
           {'type': 'henger', 'start': '^Er av, men det måles', 'tekst': 'Er av, men det måles last (' ~ text_power_now ~ ')', 'star': fault_now_stuck},
           {'type': 'vern', 'start': '^Reléet melder vern', 'tekst': 'Reléet melder vern (' ~ (protection_on | join(', ')) ~ ')', 'star': fault_now_protection},
           {'type': 'hovedmaler', 'start': '^Hovedmåler viser', 'tekst': 'Hovedmåler viser mindre enn lasten alene (' ~ text_main_now ~ ', lasten er ca. ' ~ text_main_load ~ ')', 'star': fault_now_main_low or switch_state_now != 'on'},
-          {'type': 'sprang', 'start': '^Hovedmåler endrer', 'tekst': 'Hovedmåler endrer ikke effekt slik forventet ved inn-/utkobling av ' ~ (notify_prefix | lower) ~ '. Lasten trekker trolig ikke strøm, eller det er en annen feil med sensorene', 'star': fault_now_step}
+          {'type': 'sprang', 'start': '^Hovedmåler endrer', 'tekst': 'Hovedmåler endrer ikke effekt slik forventet ved inn-/utkobling av ' ~ (notify_prefix | lower) ~ '. Lasten trekker trolig ikke strøm, eller det er en annen feil med sensorene', 'star': fault_now_step},
+          {'type': 'maling', 'start': '^Måling mangler', 'tekst': 'Måling mangler (' ~ (measures_missing | join(' og ')) ~ ')', 'star': (measures_missing | count) > 0}
         ] }}
       text_new_types: >-
         {% set ns = namespace(l=[]) %}
-        {% if new_fault and not startup_fault %}
+        {% if measure_fault and not startup_fault %}
+          {% set ns.l = ['maling'] %}
+        {% elif new_fault and not startup_fault %}
           {% set ns.l = [{'fault_wrong_state': 'tilstand', 'fault_coil_low': 'spole', 'fault_no_load': 'last', 'fault_not_full': 'ikke_full', 'fault_stuck_on': 'henger', 'fault_protection': 'vern', 'fault_main_low': 'hovedmaler'}.get(trigger_id, '')] %}
         {% elif startup_fault or text_missing %}
           {% if fault_now_not_on or fault_now_not_off %}{% set ns.l = ns.l + ['tilstand'] %}{% endif %}
@@ -1477,10 +1604,12 @@ actions:
               Lasten har ikke nådd full effekt (grense {{ not_full_limit }}, full last ca. {{ io_power_full }}) på {{ io_not_full_hours }} timer. Nå: {{ power_value }}. Mulig feil på en del av lasten, f.eks. ett element.
             {% elif trigger_id == 'fault_stuck_on' %}
               Kontaktoren er AV, men det måles fortsatt last: {{ power_value }} (grense {{ stuck_limit }}). Kontaktoren kan henge inne.
+            {% elif measure_fault %}
+              Måling mangler: {{ measures_missing | join(' og ') }} har vært borte i {{ measures_missing_h }} timer. Reléet svarer og styres som før, men feil på kursen oppdages ikke så lenge.
             {% else %}
               Reléet melder vern: {{ protection_on | join(', ') }}. Sjekk last og kabling.
             {% endif %}
-          fault_priority: "{{ (pushover_priority_not_full | int(0)) if trigger_id == 'fault_not_full' else (pushover_priority | int(0)) }}"
+          fault_priority: "{{ (pushover_priority_not_full | int(0)) if trigger_id == 'fault_not_full' or measure_fault else (pushover_priority | int(0)) }}"
       - alias: Steg 18-B – Slå på feil-hjelper (valgfri)
         if:
           - condition: template
