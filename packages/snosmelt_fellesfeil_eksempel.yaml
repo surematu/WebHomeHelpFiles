@@ -28,7 +28,7 @@
 # De samme sensorene kan også lages som mal-hjelpere og gruppe-hjelpere i
 # brukergrensesnittet, med de samme malene.
 #
-# Versjon: 2026.12.02
+# Versjon: 2026.12.03
 
 input_text:
   # Én per kontaktor. Navnet uten «Feiltekst» står i Pushover-varselet.
@@ -89,6 +89,8 @@ template:
       # --- Én for hele anlegget ---------------------------------------------
       # Fellesfeil når en kontaktor har feil eller er i manuell (roboten av),
       # når styringen har feil, eller når fellesroboten er av.
+      # En kontaktor som er «Ute av drift» regnes ikke som feil eller manuell.
+      # Bryteren finnes på navnet: input_boolean.<bryter-ID>_ute_av_drift.
       - name: "Snøsmelt - Fellesfeil"
         unique_id: snosmelt_fellesfeil
         device_class: problem
@@ -100,7 +102,7 @@ template:
           ] %}                                                           {# TILPASS: [feiltekst, robot] for alle kontaktorene #}
           {% set ns = namespace(feil=false) %}
           {% for tekst, robot in kurser %}
-            {% if not is_state(robot, 'on') or states(tekst) not in ['OK', 'unknown', 'unavailable', ''] %}{% set ns.feil = true %}{% endif %}
+            {% if not is_state(tekst | replace('input_text.', 'input_boolean.') | replace('_feiltekst', '_ute_av_drift'), 'on') and (not is_state(robot, 'on') or states(tekst) not in ['OK', 'unknown', 'unavailable', '']) %}{% set ns.feil = true %}{% endif %}
           {% endfor %}
           {{ ns.feil or is_state('binary_sensor.snosmelt_styring_feil', 'on') or not is_state('automation.snosmelt_robot', 'on') }}
 
@@ -130,6 +132,8 @@ template:
 
       # --- Årsaken til fellesfeilen i klartekst -----------------------------
       # Måleverdiene i parentes tas bort, så det blir plass til flere feil.
+      # Kontaktorer som er «Ute av drift» står til slutt, også når alt annet
+      # er i orden: «Ingen feil. Ute av drift: Tavle A Kontaktor 1.»
       - name: "Snøsmelt - Fellesfeil årsak"
         unique_id: snosmelt_fellesfeil_arsak
         icon: mdi:bell-alert
@@ -137,16 +141,18 @@ template:
           {% set kurser = [
             ['Tavle A Kontaktor 1', 'input_text.tavle_a_kontaktor_1_feiltekst', 'automation.tavle_a_kontaktor_1_robot'],
           ] %}                                                           {# TILPASS: [navn, feiltekst, robot] for alle kontaktorene #}
-          {% set ns = namespace(a=[], man=[]) %}
+          {% set ns = namespace(a=[], man=[], ute=[]) %}
           {% for navn, tekst, robot in kurser %}
             {% set t = states(tekst) %}
-            {% if not is_state(robot, 'on') %}{% set ns.man = ns.man + [navn] %}
+            {% if is_state(tekst | replace('input_text.', 'input_boolean.') | replace('_feiltekst', '_ute_av_drift'), 'on') %}{% set ns.ute = ns.ute + [navn] %}
+            {% elif not is_state(robot, 'on') %}{% set ns.man = ns.man + [navn] %}
             {% elif t not in ['OK', 'unknown', 'unavailable', ''] %}{% set ns.a = ns.a + [navn ~ ': ' ~ (t | regex_replace(' [(][^)]*[)]', '')) ~ '.'] %}{% endif %}
           {% endfor %}
           {% if ns.man | count > 0 %}{% set ns.a = ns.a + ['I manuell: ' ~ (ns.man | join(', ')) ~ '.'] %}{% endif %}
           {% if is_state('binary_sensor.snosmelt_styring_feil', 'on') %}{% set ns.a = ns.a + [states('sensor.snosmelt_styring_feiltekst') ~ '.'] %}{% endif %}
           {% if not is_state('automation.snosmelt_robot', 'on') %}{% set ns.a = ns.a + ['Fellesroboten er slått av.'] %}{% endif %}
-          {{ ((ns.a | join(' ')) if ns.a | count > 0 else 'Ingen feil') | truncate(250, false, '…', 0) }}
+          {% set ute = (' Ute av drift: ' ~ (ns.ute | join(', ')) ~ '.') if ns.ute | count > 0 else '' %}
+          {{ (((ns.a | join(' ')) if ns.a | count > 0 else ('Ingen feil' ~ ('.' if ute else ''))) ~ ute) | truncate(250, false, '…', 0) }}
 
       # --- Hele anlegget: Av / På / Fellesfeil ------------------------------
       - name: "Snøsmelt - Samlestatus"

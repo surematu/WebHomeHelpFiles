@@ -32,7 +32,7 @@
 #       - user: <bruker-ID>            # Innstillinger → Personer → Brukere → ID
 # og fjern det når løsningen er godkjent.
 #
-# Versjon: 2026.12.02
+# Versjon: 2026.12.03
 
 views:
   # ===========================================================================
@@ -67,6 +67,11 @@ views:
               <ha-alert alert-type="success" title="Snøsmelting pågår">{{ arsak }}<br><br><small>{{ forklaring }}</small></ha-alert>
               {% else %}
               <ha-alert alert-type="info" title="Snøsmeltingen er AV">{{ arsak }}<br><br><small>{{ forklaring }}</small></ha-alert>
+              {% endif %}
+              {# Kontaktorer som er «Ute av drift» vises også når det ikke er fellesfeil. Ved fellesfeil står de i den røde teksten. #}
+              {% set fa = states('sensor.snosmelt_fellesfeil_arsak') %}
+              {% if not is_state('sensor.snosmelt_samlestatus', 'Fellesfeil') and 'Ute av drift: ' in fa %}
+              <ha-alert alert-type="info">Ute av drift: {{ fa.split('Ute av drift: ')[1] }}</ha-alert>
               {% endif %}
 
           # --- Snø og rim ----------------------------------------------------

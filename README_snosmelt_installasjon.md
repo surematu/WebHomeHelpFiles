@@ -290,7 +290,7 @@ Valg som er gjort, og som bør beholdes for at anleggene skal se like ut:
 | Element | Løsning | Hvorfor |
 |---|---|---|
 | Feilboks under hver kontaktor | Markdown-kort med `ha-alert`: rød med feilteksten ved feil, gul «I manuell» når roboten er av, blå «Ute av drift». Skjult ellers (`visibility`) | Hva som er feil står ved kontaktoren det gjelder |
-| Statusboks på startsiden | Markdown-kort med `ha-alert`: `info` (grå) «Snøsmeltingen er AV», `success` (grønn) «Snøsmelting pågår», `error` (rød) «Fellesfeil» | Skal se ut som en status, ikke som statisk tekst. Bubble Card ble prøvd og forkastet her |
+| Statusboks på startsiden | Markdown-kort med `ha-alert`: `info` (grå) «Snøsmeltingen er AV», `success` (grønn) «Snøsmelting pågår», `error` (rød) «Fellesfeil». Er en kontaktor «Ute av drift», står det i fellesteksten, og i en egen blå linje når det ikke er fellesfeil | Skal se ut som en status, ikke som statisk tekst. Bubble Card ble prøvd og forkastet her |
 | Tekst i statusboksen | «Snøsmelt - Årsak» først, «Snøsmelt - Årsak - Utvidet forklaring» med liten skrift under | Hovedstatus er kort og endres sjelden, forklaringen gir tilleggsinformasjon |
 | Tavle-fliser | Tre like `tile`-kort med `visibility`, grå / gul / rød | Standardkort kan ikke bytte farge etter tekst-tilstand |
 | Feil på kontaktor | Underknapp med rød bjelle som bare vises ved feil | Ingen støy i normal drift |
