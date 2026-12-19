@@ -1070,9 +1070,8 @@ actions:
                   # korte oppsummeringer (SMS og app-varsel). Retningen på koblingen står derfor i
                   # avsnitt to: koblingen var planlagt og er ikke en følge av feilen.
                   step_fault_summary: >-
-                    Forventet effektendring uteble på hovedmåleren ved {{ step_count_after }} {{ 'kobling' if (step_count_after | int(0)) == 1 else 'koblinger på rad' }}.
-                    Lasten trekker trolig ikke strøm, eller kontaktoren kobler ikke.
-                    Sjekk sikring, kontaktor og last.
+                    Hovedmåler endrer ikke effekt slik forventet ved inn-/utkobling av {{ notify_prefix | lower }}.
+                    Lasten trekker trolig ikke strøm, eller det er en annen feil med sensorene.
                   # Måleverdiene vises i kW når måleren er i W og lasten er minst 1000 W.
                   # Ellers vises de slik måleren gir dem.
                   step_unit: "{{ state_attr(io_main, 'unit_of_measurement') | default('W', true) }}"
@@ -1242,7 +1241,7 @@ actions:
         {% if fault_now_not_on %}{% set ns.l = ns.l + ['Kontaktoren skal være PÅ, men er ' ~ switch_state_text ~ '.'] %}{% endif %}
         {% if fault_now_not_off %}{% set ns.l = ns.l + ['Kontaktoren skal være AV, men er PÅ.'] %}{% endif %}
         {% if fault_now_main_low %}{% set ns.l = ns.l + ['Hovedmåleren viser ' ~ main_value ~ ', under kontaktorens egen last (grense ' ~ main_limit ~ ').'] %}{% endif %}
-        {% if fault_now_step %}{% set ns.l = ns.l + ['Forventet effektendring uteble på hovedmåleren ved ' ~ main_fail_count ~ (' kobling' if (main_fail_count | int(0)) == 1 else ' koblinger på rad') ~ '. Lasten trekker trolig ikke strøm, eller kontaktoren kobler ikke.'] %}{% endif %}
+        {% if fault_now_step %}{% set ns.l = ns.l + ['Hovedmåler endrer ikke effekt slik forventet ved inn-/utkobling av ' ~ (notify_prefix | lower) ~ '. Lasten trekker trolig ikke strøm, eller det er en annen feil med sensorene.'] %}{% endif %}
         {% if coil_low_for_lines %}{% set ns.l = ns.l + ['Lav spoleeffekt: ' ~ coil_value_for_lines ~ ' (grense ' ~ coil_limit ~ ')' ~ ((', under grensen i ' ~ io_coil_delay_min ~ ' min.') if scheduled_coil_confirmed else '.')] %}{% endif %}
         {% if fault_now_no_load %}{% set ns.l = ns.l + ['Ingen last nå: ' ~ power_value ~ ' (grense ' ~ no_load_limit ~ ').'] %}{% endif %}
         {% if fault_now_stuck %}{% set ns.l = ns.l + ['Kontaktoren er AV, men det måles last: ' ~ power_value ~ '.'] %}{% endif %}

@@ -157,7 +157,7 @@ Feil meldes når telleren når «antall på rad før feil».
 
 - **Feil:** `🔔 <anlegg> feil - <navn>` med målt verdi og hva som bør sjekkes.
 - **Feil fra sprangkontrollen** har to avsnitt. Det første sier hva som er feil, det andre viser målingen:
-  - `Forventet effektendring uteble på hovedmåleren ved 2 koblinger på rad. Lasten trekker trolig ikke strøm, eller kontaktoren kobler ikke. Sjekk sikring, kontaktor og last.`
+  - `Hovedmåler endrer ikke effekt slik forventet ved inn-/utkobling av snøsmelt. Lasten trekker trolig ikke strøm, eller det er en annen feil med sensorene.` Ordet «snøsmelt» kommer fra «Anlegg i varseltittel».
   - `Siste måling ved planlagt utkobling: 5,9–6,7 kW før og 6,3–7,8 kW etter. Forventet endring: ca. 2 kW ned.`
   - Verdiene vises i kW når måleren er i W og lasten er minst 1000 W. Mindre laster vises i W.
   - Koblingen er planlagt og er ikke en følge av feilen. Kontaktoren slås ikke av fordi sprangkontrollen melder feil.
