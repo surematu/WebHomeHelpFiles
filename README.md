@@ -240,7 +240,7 @@ Installasjon på et nytt anlegg, steg for steg:
 
 ### kontaktor_fellesfeil.yaml — Kontaktor - Fellesfeil varsel
 
-Fellesrobot som varsler for ett anlegg, f.eks. snøsmelting eller tappevann. Den brukes sammen med «Kontaktor - Styring og overvåking», som er én robot per kurs (kontaktor). Robotene per kurs finner feilene. Fellesroboten sender alle varslene: ny feil med en gang, én samlet påminnelse annenhver dag kl. 09:00, og når det er i orden igjen. Den kan brukes med én kurs eller mange, og er lik for alle anlegg. Valgfritt varsler den også andre feil, f.eks. kaldt varmtvann, varmepumpe som ikke leverer varme, eller at styringen av snøsmeltingen er av.
+Fellesrobot som varsler for ett anlegg, f.eks. snøsmelting, tappevann eller utelys. Den brukes sammen med «Kontaktor - Styring og overvåking», som er én robot per kurs (kontaktor). Robotene per kurs finner feilene. Fellesroboten sender alle varslene: ny feil med en gang, én samlet påminnelse i uka (onsdager kl. 09:00, når en feil har stått i 72 timer eller mer), og når det er i orden igjen. Den kan brukes med én kurs eller mange, og er lik for alle anlegg. Valgfritt varsler den også andre feil, f.eks. kaldt varmtvann, varmepumpe som ikke leverer varme, eller at styringen av snøsmeltingen er av.
 
 Detaljert funksjonsbeskrivelse:
 - [README_kontaktor_fellesfeil.md](./README_kontaktor_fellesfeil.md)

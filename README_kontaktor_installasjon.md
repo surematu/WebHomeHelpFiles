@@ -6,7 +6,7 @@ Oppskriften er skrevet slik at den kan følges både for hånd og av en AI-assis
 
 I eksemplene står **«Tappevann»** for anlegget og **«RS50-54»** for en tavle. Bytt med anleggets egne navn.
 
-Versjon: 2026.12.02
+Versjon: 2026.12.03
 
 ## 1. Hva løsningen består av
 
@@ -16,7 +16,7 @@ Versjon: 2026.12.02
 | Feiltekst-hjelper | – | 1 per kontaktor | input_text med «OK» eller hva som er feil. Leses av den overordnede roboten og vises på dashbordet |
 | Feil-hjelper | – | 1 per kontaktor | input_boolean som roboten slår PÅ ved feil og AV når kontaktoren er OK |
 | Status-sensorer | [packages/kontaktor_overvaking_status_eksempel.yaml](./packages/kontaktor_overvaking_status_eksempel.yaml) | 2 per tavle, 5 for anlegget | Antall feil og status per tavle (grønn / gul / rød), antall feil totalt, Fellesfeil, Fellesfeil årsak, samlet status og statustekst til hjemsiden |
-| Kontaktor - Fellesfeil varsel | [blueprints/automation/kontaktor_fellesfeil.yaml](./blueprints/automation/kontaktor_fellesfeil.yaml) | 1 robot for anlegget | Sender alle varsler: ny feil straks, kontaktor i manuell, samlet påminnelse annenhver dag kl. 09:00, «OK igjen» og «Tilbake i normal drift» |
+| Kontaktor - Fellesfeil varsel | [blueprints/automation/kontaktor_fellesfeil.yaml](./blueprints/automation/kontaktor_fellesfeil.yaml) | 1 robot for anlegget | Sender alle varsler: ny feil straks, kontaktor i manuell, samlet påminnelse onsdager kl. 09:00 (når en feil har stått i 72 timer), «OK igjen» og «Tilbake i normal drift» |
 | Andre feil (valgfri) | Samme eksempelfil som status-sensorene | Etter behov per tavle | F.eks. kaldt varmtvann eller varmepumpe som ikke leverer varme. binary_sensor med forsinkelse |
 | Feil sist varslet og Varslede feil | – | 1 av hver for anlegget | input_datetime og input_text som den overordnede roboten bruker |
 | Dashbord | [dashboards/kontaktor_overvaking_dashbord_eksempel.yaml](./dashboards/kontaktor_overvaking_dashbord_eksempel.yaml) | 4 typer visninger og 1 hjemsideknapp | Oversikt, side og admin-side per tavle, admin info, lang knapp på hjemsiden |
@@ -54,7 +54,7 @@ Hvem varsler hva:
 | Hvem | Sender |
 |---|---|
 | Robot per kontaktor | Ingenting. Den finner feilen og skriver feilteksten. Er den overordnede roboten AV, varsler den selv |
-| Overordnet robot | Alt: ny feil straks (også når andre feil står), andre feil, kontaktor i manuell, samlet påminnelse annenhver dag kl. 09:00, «OK igjen» og «Tilbake i normal drift» |
+| Overordnet robot | Alt: ny feil straks (også når andre feil står), andre feil, kontaktor i manuell, samlet påminnelse onsdager kl. 09:00 (når en feil har stått i 72 timer), «OK igjen» og «Tilbake i normal drift» |
 
 ## 2. Arbeidsregler
 
