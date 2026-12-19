@@ -28,12 +28,17 @@ blueprint:
     å skru «ønsket tilstand»-entiteten av og på. Sjekkene gjelder bare mens kontaktoren
     står stille lenge nok, så korte pulser gir ikke feil.
 
+    Varsling: hører kontaktoren til en fellesrobot («Kontaktor - Fellesfeil varsel»), velges
+    den under Varsling. Da finner denne automasjonen feilen og skriver den i
+    «Feiltekst-hjelper», og fellesroboten sender varselet. Uten fellesrobot, eller når
+    fellesroboten er slått av, varsler denne automasjonen selv.
+
     Forslag til verdier står i beskrivelsen av hver innstilling.
 
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_styring_overvaking.md
 
-    Blueprint versjon: 2026.12.02
+    Blueprint versjon: 2026.12.04
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_styring_overvaking.yaml
@@ -159,6 +164,19 @@ blueprint:
           selector:
             entity:
               domain: input_boolean
+
+        fault_text:
+          name: Feiltekst-hjelper (input_text) (valgfri)
+          description: >
+            Viser «OK», eller hva som er feil på denne kontaktoren. Må velges når
+            kontaktoren hører til en fellesrobot. Kan brukes alene, uten feil-hjelperen
+            over. Maks lengde på hjelperen må settes til 255.
+            Navn: «<navn i varsel> Feiltekst». Entitets-ID må være
+            input_text.<bryter-ID>_feiltekst.
+          default: ""
+          selector:
+            entity:
+              domain: input_text
 
     spole:
       name: Spole (Valgfri)
@@ -497,6 +515,18 @@ blueprint:
               step: 1
               mode: box
 
+        common_robot:
+          name: Fellesrobot (valgfri)
+          description: >
+            Automasjonen som varsler for hele anlegget («Kontaktor - Fellesfeil varsel»).
+            Når den er valgt og PÅ, sender ikke denne automasjonen egne feilvarsler,
+            påminnelser eller «OK igjen». Er fellesroboten AV, varsler denne selv.
+            Krever «Feiltekst-hjelper».
+          default: ""
+          selector:
+            entity:
+              domain: automation
+
         pushover_ttl_hours:
           name: Levetid varsel (timer)
           description: Hvor lenge skal varslet være synlig før det forsvinner?
@@ -607,6 +637,7 @@ trigger_variables:
   tv_main_min_pct: !input main_min_pct
   tv_main_counter: !input main_step_counter
   tv_latch: !input fault_latch
+  tv_text: !input fault_text
 
 triggers:
   # Kontaktoren står ikke slik ønsket tilstand sier.
@@ -720,7 +751,11 @@ triggers:
   - trigger: template
     id: ok_verified
     value_template: >-
-      {% set latch_on = tv_latch is string and tv_latch != '' and is_state(tv_latch, 'on') %}
+      {% set has_text = tv_text is string and tv_text != '' %}
+      {% set latch_on = (tv_latch is string and tv_latch != '' and is_state(tv_latch, 'on'))
+         or (has_text and states(tv_text) not in ['OK', '', 'unknown', 'unavailable']) %}
+      {# Last- og spolefeil kan bare bekreftes i orden mens kontaktoren er PÅ. #}
+      {% set needs_on = has_text and states(tv_text) is search('Mangler last|Lav spoleeffekt|Ikke nådd full last|Hovedmåler viser') %}
       {% set has_coil = tv_coil is string and tv_coil != '' and (tv_coil_expected | float(0)) > 0 %}
       {% set has_power = tv_power is string and tv_power != '' and (tv_power_full | float(0)) > 0 %}
       {% set prot = ([tv_protection] if tv_protection is string else (tv_protection or [])) | reject('eq', '') | list %}
@@ -734,7 +769,7 @@ triggers:
         {{ coil_ok and power_ok and prot_ok and not (tv_expected == 'folger' and tv_desired is string and tv_desired != '' and not is_state(tv_desired, 'on')) }}
       {% elif not (tv_expected == 'alltid_pa' or (tv_expected == 'folger' and tv_desired is string and tv_desired != '' and is_state(tv_desired, 'on'))) and is_state(tv_switch, 'off') %}
         {% set stuck_ok = (not has_power) or ((states(tv_power) | float(-1)) >= 0 and (states(tv_power) | float(0)) <= ((tv_power_full | float(0)) * (tv_stuck_pct | float(10)) / 100)) %}
-        {{ stuck_ok and prot_ok }}
+        {{ stuck_ok and prot_ok and not needs_on }}
       {% else %}
         false
       {% endif %}
@@ -751,6 +786,13 @@ triggers:
     at: !input check_time
     weekday: !input check_weekdays
     id: scheduled_check
+
+  # Feilteksten leses av fellesroboten kl. 09:00. Den rettes rett før, i tilfelle feilen
+  # har endret seg (f.eks. fra «ingen kontakt med reléet» til «er av»).
+  - trigger: time
+    at: "08:55:00"
+    id: text_refresh
+    enabled: "{{ tv_text is string and tv_text != '' }}"
 
   - trigger: homeassistant
     event: start
@@ -769,6 +811,8 @@ actions:
       io_notify_prefix: !input notify_prefix
       io_expected: !input expected_state
       io_fault_latch: !input fault_latch
+      io_fault_text: !input fault_text
+      io_common_robot: !input common_robot
       io_coil: !input coil_sensor
       io_coil_expected: !input coil_expected
       io_coil_min_pct: !input coil_min_pct
@@ -824,6 +868,7 @@ actions:
           'ok_verified': 'Overvåking: kontaktoren bekreftet OK i 2 minutter',
           'retry_check': 'Styring: sikkerhetssjekk hvert 15. minutt',
           'scheduled_check': 'Planlagt sjekk',
+          'text_refresh': 'Retter feilteksten før fellesroboten leser den',
           'ha_start': 'Home Assistant startet',
           'automation_enabled': 'Automasjonen ble skrudd på',
           'manual_run': 'Kjørt manuelt'
@@ -854,6 +899,13 @@ actions:
       has_power: "{{ io_power is string and io_power != '' and (io_power_full | float(0)) > 0 }}"
       has_not_full: "{{ io_power is string and io_power != '' and (io_power_full | float(0)) > 0 and (io_not_full_pct | float(0)) > 0 }}"
       has_protection: "{{ (([io_protection] if io_protection is string else (io_protection or [])) | reject('eq', '') | list | count) > 0 }}"
+      has_latch: "{{ io_fault_latch is string and (io_fault_latch | trim) != '' }}"
+      has_text: "{{ io_fault_text is string and (io_fault_text | trim) != '' }}"
+
+  - alias: Steg 4-B – Hvem varsler – fellesroboten eller denne
+    variables:
+      common_active: "{{ has_text and io_common_robot is string and (io_common_robot | trim) != '' and is_state(io_common_robot, 'on') }}"
+      own_notify: "{{ (pushover_destination | string | trim) != '' and not common_active }}"
 
   - alias: Steg 5 – Grenser regnet ut fra forventet verdi og prosent
     variables:
@@ -1063,22 +1115,69 @@ actions:
             then:
               - alias: Steg 8-D15-A – Feiltekst og om varsel skal sendes
                 variables:
-                  step_latch_configured: "{{ io_fault_latch is string and (io_fault_latch | trim) != '' }}"
-                  step_latch_was_on: "{{ (io_fault_latch is string and (io_fault_latch | trim) != '') and is_state(io_fault_latch, 'on') }}"
-                  step_should_notify: "{{ (pushover_destination | string | trim) != '' and (not step_latch_configured or not step_latch_was_on) }}"
+                  step_text_before: "{{ states(io_fault_text) if has_text else '' }}"
+                  step_latch_was_on: "{{ (has_latch and is_state(io_fault_latch, 'on')) or (has_text and step_text_before not in ['OK', '', 'unknown', 'unavailable']) }}"
+                  step_should_notify: "{{ own_notify and not step_latch_was_on }}"
+                  # Første avsnitt sier bare hva som er feil. Det er dette avsnittet som brukes i
+                  # korte oppsummeringer (SMS og app-varsel). Retningen på koblingen står derfor i
+                  # avsnitt to: koblingen var planlagt og er ikke en følge av feilen.
+                  step_fault_summary: >-
+                    Hovedmåler endrer ikke effekt slik forventet ved inn-/utkobling av {{ notify_prefix | lower }}.
+                    Lasten trekker trolig ikke strøm, eller det er en annen feil med sensorene.
+                  # Måleverdiene vises i kW når måleren er i W og lasten er minst 1000 W.
+                  # Ellers vises de slik måleren gir dem.
+                  step_unit: "{{ state_attr(io_main, 'unit_of_measurement') | default('W', true) }}"
+                  step_show_kw: "{{ step_unit == 'W' and (io_main_expected | float(0)) >= 1000 }}"
+                  step_before_text: >-
+                    {% if step_show_kw %}
+                      {{ ('%.1f–%.1f' | format((step_before_min | float(0)) / 1000, (step_before_max | float(0)) / 1000)) | replace('.', ',') }} kW
+                    {% else %}
+                      {{ step_before_min }}–{{ step_before_max }} {{ step_unit }}
+                    {% endif %}
+                  step_after_text: >-
+                    {% if step_show_kw %}
+                      {{ ('%.1f–%.1f' | format((step_after_min | float(0)) / 1000, (step_after_max | float(0)) / 1000)) | replace('.', ',') }} kW
+                    {% else %}
+                      {{ step_after_min }}–{{ step_after_max }} {{ step_unit }}
+                    {% endif %}
+                  step_expected_text: >-
+                    {% if step_show_kw %}
+                      {{ ('%.1f' | format((io_main_expected | float(0)) / 1000)) | replace('.0', '') | replace('.', ',') }} kW
+                    {% else %}
+                      {{ io_main_expected }} {{ step_unit }}
+                    {% endif %}
+                  step_fault_details: >-
+                    Siste måling ved planlagt {{ 'innkobling' if step_direction == 'på' else 'utkobling' }}:
+                    {{ step_before_text | trim }} før og {{ step_after_text | trim }} etter.
+                    Forventet endring: ca. {{ step_expected_text | trim }} {{ 'opp' if step_direction == 'på' else 'ned' }}.
                   step_fault_message: >-
-                    Kontaktoren ble slått {{ step_direction | upper }}, men hovedmåleren endret seg ikke som forventet:
-                    fra {{ step_before_min }}–{{ step_before_max }} til {{ step_after_min }}–{{ step_after_max }}
-                    (kontaktorens last er ca. {{ io_main_expected }}). {{ step_count_after }} koblinger på rad uten sprang.
-                    Sjekk sikring, kontaktor og last.
+                    {{ (step_fault_summary | trim) ~ '\n\n' ~ (step_fault_details | trim) }}
+                  # Samme feil til feiltekst-hjelperen. Tallene står i parentes: fellesroboten
+                  # ser på teksten foran parentesen når den avgjør om en feil er ny.
+                  step_fault_part: >-
+                    {{ step_fault_summary | trim | regex_replace('[.]$', '') }} (planlagt {{ 'innkobling' if step_direction == 'på' else 'utkobling' }}: {{ step_before_text | trim }} før og {{ step_after_text | trim }} etter, forventet ca. {{ step_expected_text | trim }} {{ 'opp' if step_direction == 'på' else 'ned' }})
+                  step_other_parts: >-
+                    {{ (step_text_before.split(' · ') | reject('search', '^Hovedmåler endrer') | list) if (has_text and step_text_before not in ['OK', '', 'unknown', 'unavailable']) else [] }}
+                  step_text_after: "{{ ((step_other_parts + [step_fault_part | trim]) | join(' · '))[:255] }}"
               - alias: Steg 8-D15-B – Slå på feil-hjelper (valgfri)
                 if:
                   - condition: template
-                    value_template: "{{ step_latch_configured and not step_latch_was_on }}"
+                    value_template: "{{ has_latch and not is_state(io_fault_latch, 'on') }}"
                 then:
                   - action: input_boolean.turn_on
                     target:
                       entity_id: "{{ io_fault_latch }}"
+              - alias: Steg 8-D15-B2 – Skriv feilteksten (valgfri)
+                if:
+                  - condition: template
+                    value_template: "{{ has_text }}"
+                then:
+                  - action: input_text.set_value
+                    target:
+                      entity_id: "{{ io_fault_text }}"
+                    data:
+                      value: "{{ step_text_after }}"
+                    continue_on_error: true
               - alias: Steg 8-D15-C – Send feilvarsel
                 if:
                   - condition: template
@@ -1161,8 +1260,10 @@ actions:
   - alias: Steg 12 – Er kontaktoren bekreftet OK akkurat nå
     variables:
       main_blocks_ok: "{{ fault_now_main_low or fault_now_step }}"
+      # Mangler lasten eller spolen, er det ikke i orden bare fordi kontaktoren er slått av.
+      needs_on_for_ok: "{{ has_text and switch_state_now != 'on' and states(io_fault_text) is search('Mangler last|Lav spoleeffekt|Ikke nådd full last|Hovedmåler viser') }}"
       ok_now: >-
-        {% if main_blocks_ok or fault_now_not_on or fault_now_not_off %}
+        {% if main_blocks_ok or needs_on_for_ok or fault_now_not_on or fault_now_not_off %}
           {{ false }}
         {% elif switch_state_now == 'on' %}
           {{ (not has_coil or (coil_value | float(-1)) >= (coil_limit | float(0)))
@@ -1177,9 +1278,10 @@ actions:
 
   - alias: Steg 13 – Feil-hjelper og om varsel kan sendes
     variables:
-      latch_configured: "{{ io_fault_latch is string and (io_fault_latch | trim) != '' }}"
-      latch_was_on: "{{ (io_fault_latch is string and (io_fault_latch | trim) != '') and is_state(io_fault_latch, 'on') }}"
-      can_notify: "{{ (pushover_destination | string | trim) != '' }}"
+      text_before: "{{ states(io_fault_text) if has_text else '' }}"
+      latch_configured: "{{ has_latch or has_text }}"
+      latch_was_on: "{{ (has_latch and is_state(io_fault_latch, 'on')) or (has_text and text_before not in ['OK', '', 'unknown', 'unavailable']) }}"
+      can_notify: "{{ own_notify }}"
 
   # Planlagt sjekk: spolemålingen kan falle til 0 i noen sekunder selv om kontaktoren
   # ligger inne (sett på Shelly-reléer med lav spoleeffekt, ca. 1 W). Påminnelsen tar
@@ -1212,7 +1314,7 @@ actions:
         {% if fault_now_not_on %}{% set ns.l = ns.l + ['Kontaktoren skal være PÅ, men er ' ~ switch_state_text ~ '.'] %}{% endif %}
         {% if fault_now_not_off %}{% set ns.l = ns.l + ['Kontaktoren skal være AV, men er PÅ.'] %}{% endif %}
         {% if fault_now_main_low %}{% set ns.l = ns.l + ['Hovedmåleren viser ' ~ main_value ~ ', under kontaktorens egen last (grense ' ~ main_limit ~ ').'] %}{% endif %}
-        {% if fault_now_step %}{% set ns.l = ns.l + [main_fail_count ~ ' koblinger på rad uten sprang på hovedmåleren.'] %}{% endif %}
+        {% if fault_now_step %}{% set ns.l = ns.l + ['Hovedmåler endrer ikke effekt slik forventet ved inn-/utkobling av ' ~ (notify_prefix | lower) ~ '. Lasten trekker trolig ikke strøm, eller det er en annen feil med sensorene.'] %}{% endif %}
         {% if coil_low_for_lines %}{% set ns.l = ns.l + ['Lav spoleeffekt: ' ~ coil_value_for_lines ~ ' (grense ' ~ coil_limit ~ ')' ~ ((', under grensen i ' ~ io_coil_delay_min ~ ' min.') if scheduled_coil_confirmed else '.')] %}{% endif %}
         {% if fault_now_no_load %}{% set ns.l = ns.l + ['Ingen last nå: ' ~ power_value ~ ' (grense ' ~ no_load_limit ~ ').'] %}{% endif %}
         {% if fault_now_stuck %}{% set ns.l = ns.l + ['Kontaktoren er AV, men det måles last: ' ~ power_value ~ '.'] %}{% endif %}
@@ -1281,10 +1383,76 @@ actions:
           {{ true }}
         {% endif %}
 
+  - alias: Steg 17-C – Ny feil i denne kjøringen
+    variables:
+      new_fault: "{{ startup_fault or (fault_still_stands and trigger_id in ['fault_wrong_state', 'fault_coil_low', 'fault_no_load', 'fault_not_full', 'fault_stuck_on', 'fault_protection', 'fault_main_low']) }}"
+      # Feil-hjelperen står PÅ, men feilteksten er ikke skrevet ennå (første kjøring etter oppsett).
+      text_missing: "{{ has_text and latch_was_on and text_before in ['OK', '', 'unknown', 'unavailable'] }}"
+
+  - alias: Steg 17-D – Feiltekst – måleverdier slik de vises (kW når lasten er minst 1000 W)
+    variables:
+      text_power_now: "{{ (('%.1f' | format((power_value | float(0)) / 1000)) | replace('.0', '') | replace('.', ',') ~ ' kW') if (io_power_full | float(0)) >= 1000 else ((power_value | int(0)) ~ ' W') }}"
+      text_power_full: "{{ (('%.1f' | format((io_power_full | float(0)) / 1000)) | replace('.0', '') | replace('.', ',') ~ ' kW') if (io_power_full | float(0)) >= 1000 else ((io_power_full | float(0) | round(0) | int) ~ ' W') }}"
+      text_coil_now: "{{ ('%.1f' | format(coil_value | float(0))) | replace('.', ',') ~ ' W' }}"
+      text_coil_normal: "{{ ('%.1f' | format(io_coil_expected | float(0))) | replace('.', ',') ~ ' W' }}"
+      text_main_now: "{{ (('%.1f' | format((main_value | float(0)) / 1000)) | replace('.0', '') | replace('.', ',') ~ ' kW') if (io_main_expected | float(0)) >= 1000 else ((main_value | int(0)) ~ ' W') }}"
+      text_main_load: "{{ (('%.1f' | format((io_main_expected | float(0)) / 1000)) | replace('.0', '') | replace('.', ',') ~ ' kW') if (io_main_expected | float(0)) >= 1000 else ((io_main_expected | float(0) | round(0) | int) ~ ' W') }}"
+
+  - alias: Steg 17-E – Feiltekst – tekst og om feilen står nå, per type
+    variables:
+      # «start» kjenner igjen typen i en tekst som er skrevet før. Tall skal alltid stå i parentes.
+      text_types: >-
+        {{ [
+          {'type': 'tilstand', 'start': '^(Ingen kontakt med|Er av, men skal|Er på, men skal)', 'tekst': 'Er på, men skal være av' if fault_now_not_off else ('Ingen kontakt med reléet' if switch_state_now in ['unavailable', 'unknown'] else 'Er av, men skal være på'), 'star': fault_now_not_on or fault_now_not_off},
+          {'type': 'spole', 'start': '^Lav spoleeffekt', 'tekst': 'Lav spoleeffekt (' ~ text_coil_now ~ ', normalt ' ~ text_coil_normal ~ ')', 'star': fault_now_coil_low or switch_state_now != 'on'},
+          {'type': 'last', 'start': '^Mangler last', 'tekst': 'Mangler last (' ~ text_power_now ~ ', normalt ' ~ text_power_full ~ ')', 'star': fault_now_no_load or switch_state_now != 'on'},
+          {'type': 'ikke_full', 'start': '^Ikke nådd full last', 'tekst': 'Ikke nådd full last på ' ~ io_not_full_hours ~ ' timer (nå ' ~ text_power_now ~ ', normalt ' ~ text_power_full ~ ')', 'star': true},
+          {'type': 'henger', 'start': '^Er av, men det måles', 'tekst': 'Er av, men det måles last (' ~ text_power_now ~ ')', 'star': fault_now_stuck},
+          {'type': 'vern', 'start': '^Reléet melder vern', 'tekst': 'Reléet melder vern (' ~ (protection_on | join(', ')) ~ ')', 'star': fault_now_protection},
+          {'type': 'hovedmaler', 'start': '^Hovedmåler viser', 'tekst': 'Hovedmåler viser mindre enn lasten alene (' ~ text_main_now ~ ', lasten er ca. ' ~ text_main_load ~ ')', 'star': fault_now_main_low or switch_state_now != 'on'},
+          {'type': 'sprang', 'start': '^Hovedmåler endrer', 'tekst': 'Hovedmåler endrer ikke effekt slik forventet ved inn-/utkobling av ' ~ (notify_prefix | lower) ~ '. Lasten trekker trolig ikke strøm, eller det er en annen feil med sensorene', 'star': fault_now_step}
+        ] }}
+      text_new_types: >-
+        {% set ns = namespace(l=[]) %}
+        {% if new_fault and not startup_fault %}
+          {% set ns.l = [{'fault_wrong_state': 'tilstand', 'fault_coil_low': 'spole', 'fault_no_load': 'last', 'fault_not_full': 'ikke_full', 'fault_stuck_on': 'henger', 'fault_protection': 'vern', 'fault_main_low': 'hovedmaler'}.get(trigger_id, '')] %}
+        {% elif startup_fault or text_missing %}
+          {% if fault_now_not_on or fault_now_not_off %}{% set ns.l = ns.l + ['tilstand'] %}{% endif %}
+          {% if fault_now_coil_low %}{% set ns.l = ns.l + ['spole'] %}{% endif %}
+          {% if fault_now_no_load and not startup_fault %}{% set ns.l = ns.l + ['last'] %}{% endif %}
+          {% if fault_now_stuck %}{% set ns.l = ns.l + ['henger'] %}{% endif %}
+          {% if fault_now_protection %}{% set ns.l = ns.l + ['vern'] %}{% endif %}
+          {% if fault_now_main_low and not startup_fault %}{% set ns.l = ns.l + ['hovedmaler'] %}{% endif %}
+          {% if fault_now_step %}{% set ns.l = ns.l + ['sprang'] %}{% endif %}
+        {% endif %}
+        {{ ns.l }}
+
+  - alias: Steg 17-F – Feiltekst – behold feil som fortsatt står, og legg til den nye
+    variables:
+      text_parts_before: "{{ text_before.split(' · ') if text_before not in ['OK', '', 'unknown', 'unavailable'] else [] }}"
+      text_parts_kept: >-
+        {% set ns = namespace(l=[]) %}
+        {% for part in text_parts_before %}
+          {% for t in text_types if part is search(t.start) and t.star and t.type not in text_new_types %}
+            {% set ns.l = ns.l + [t.tekst if t.type == 'tilstand' else part] %}
+          {% endfor %}
+        {% endfor %}
+        {{ ns.l }}
+      text_parts_new: "{{ text_types | selectattr('type', 'in', text_new_types) | map(attribute='tekst') | list }}"
+      text_parts_after: "{{ text_parts_kept + text_parts_new }}"
+      text_if_fault: >-
+        {% if text_parts_after | count > 0 %}
+          {{ (text_parts_after | join(' · '))[:255] }}
+        {% elif text_parts_before | count > 0 %}
+          {{ text_before }}
+        {% else %}
+          Feil er registrert tidligere og er ikke bekreftet i orden
+        {% endif %}
+
   - alias: Steg 18 – Feil oppdaget av overvåkingen (eller av oppstartsjekken)
     if:
       - condition: template
-        value_template: "{{ startup_fault or (fault_still_stands and trigger_id in ['fault_wrong_state', 'fault_coil_low', 'fault_no_load', 'fault_not_full', 'fault_stuck_on', 'fault_protection', 'fault_main_low']) }}"
+        value_template: "{{ new_fault }}"
     then:
       - alias: Steg 18-A – Bygg feiltekst
         variables:
@@ -1312,7 +1480,7 @@ actions:
       - alias: Steg 18-B – Slå på feil-hjelper (valgfri)
         if:
           - condition: template
-            value_template: "{{ latch_configured and not is_state(io_fault_latch, 'on') }}"
+            value_template: "{{ has_latch and not is_state(io_fault_latch, 'on') }}"
         then:
           - action: input_boolean.turn_on
             target:
@@ -1343,18 +1511,25 @@ actions:
           priority: "{{ pushover_priority | int(0) }}"
           ttl_hours: "{{ pushover_ttl_hours }}"
 
-  - alias: Steg 20 – Bekreftet OK igjen (kun med feil-hjelper)
+  - alias: Steg 19-B – Er kontaktoren bekreftet i orden i denne kjøringen
+    variables:
+      ok_confirmed: >-
+        {{ latch_configured and latch_was_on and not main_blocks_ok and not new_fault and ok_now
+           and trigger_id in ['ok_verified', 'automation_enabled', 'ha_start', 'scheduled_check', 'manual_run'] }}
+
+  - alias: Steg 20 – Bekreftet OK igjen (kun med feil-hjelper eller feiltekst-hjelper)
     if:
       - condition: template
-        value_template: >-
-          {{ latch_configured and latch_was_on and not main_blocks_ok
-             and ((trigger_id == 'ok_verified' and ok_now)
-                  or (trigger_id in ['automation_enabled', 'ha_start', 'scheduled_check', 'manual_run'] and ok_now)) }}
+        value_template: "{{ ok_confirmed }}"
     then:
       - alias: Steg 20-A – Slå av feil-hjelper
-        action: input_boolean.turn_off
-        target:
-          entity_id: "{{ io_fault_latch }}"
+        if:
+          - condition: template
+            value_template: "{{ has_latch }}"
+        then:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: "{{ io_fault_latch }}"
       - alias: Steg 20-B – Send varsel om at feilen er borte (valgfri)
         if:
           - condition: template
@@ -1368,10 +1543,26 @@ actions:
               priority: 0
               ttl_hours: "{{ pushover_ttl_hours }}"
 
+  - alias: Steg 20-C – Feiltekst etter denne kjøringen
+    variables:
+      text_after: "{{ 'OK' if ok_confirmed or not (new_fault or latch_was_on) else (text_if_fault | trim) }}"
+
+  - alias: Steg 20-D – Lagre feilteksten hvis den er endret (fellesroboten leser den)
+    if:
+      - condition: template
+        value_template: "{{ has_text and text_after != text_before }}"
+    then:
+      - action: input_text.set_value
+        target:
+          entity_id: "{{ io_fault_text }}"
+        data:
+          value: "{{ text_after }}"
+        continue_on_error: true
+
   - alias: Steg 21 – Varsling ved manuell kjøring (valgfri)
     if:
       - condition: template
-        value_template: "{{ is_manual_run and io_varsel_ved_manuell_kjoring and can_notify }}"
+        value_template: "{{ is_manual_run and io_varsel_ved_manuell_kjoring and (pushover_destination | string | trim) != '' }}"
     then:
       - action: script.varsel_pushover_send_melding_webhome
         data:
@@ -1381,7 +1572,7 @@ actions:
             Kontaktor: {{ switch_state_text }} · Ønsket: {{ 'PÅ' if should_be_on else ('AV' if should_be_off else 'ingen fast tilstand') }} · Styring: {{ 'på' if control_active else 'av' }}
             Last: {{ power_value if has_power else 'ikke målt' }} (ingen last under {{ no_load_limit }}, full fra {{ not_full_limit }}) · Spole: {{ coil_value if has_coil else 'ikke målt' }} (grense {{ coil_limit }})
             Hovedmåler: {{ (main_value ~ ' (minst ' ~ main_limit ~ ' når på), ' ~ main_fail_count ~ ' koblinger på rad uten sprang') if has_main else 'ikke i bruk' }}
-            Feil-hjelper: {{ ('PÅ' if latch_was_on else 'AV') if latch_configured else 'ikke i bruk' }}
+            Feil-hjelper: {{ ('PÅ' if latch_was_on else 'AV') if latch_configured else 'ikke i bruk' }} · Varsles av: {{ 'fellesroboten' if common_active else 'denne automasjonen' }}
             {{ ('Feil nå: ' ~ (fault_now_lines | join(' '))) if (fault_now_lines | length) > 0 else 'Ingen feil nå.' }}
           destination: "{{ pushover_destination }}"
           priority: "{{ pushover_priority | int(0) }}"

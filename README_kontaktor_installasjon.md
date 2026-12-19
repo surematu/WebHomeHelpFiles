@@ -6,18 +6,19 @@ Oppskriften er skrevet slik at den kan følges både for hånd og av en AI-assis
 
 I eksemplene står **«Tappevann»** for anlegget og **«RS50-54»** for en tavle. Bytt med anleggets egne navn.
 
-Versjon: 2026.12.00
+Versjon: 2026.12.01
 
 ## 1. Hva løsningen består av
 
 | Del | Fil | Antall | Hva den gjør |
 |---|---|---|---|
-| Kontaktor - Styring og overvåking | [blueprints/automation/kontaktor_styring_overvaking.yaml](./blueprints/automation/kontaktor_styring_overvaking.yaml) | 1 robot per kontaktor | Sjekker feil tilstand, spole, ingen last, ikke full last, henger inne og vern. Varsler hva som er feil, og «OK igjen» |
+| Kontaktor - Styring og overvåking | [blueprints/automation/kontaktor_styring_overvaking.yaml](./blueprints/automation/kontaktor_styring_overvaking.yaml) | 1 robot per kontaktor | Sjekker feil tilstand, spole, ingen last, ikke full last, henger inne og vern. Skriver hva som er feil i feilteksten |
+| Feiltekst-hjelper | – | 1 per kontaktor | input_text med «OK» eller hva som er feil. Leses av den overordnede roboten og vises på dashbordet |
 | Feil-hjelper | – | 1 per kontaktor | input_boolean som roboten slår PÅ ved feil og AV når kontaktoren er OK |
 | Status-sensorer | [packages/kontaktor_overvaking_status_eksempel.yaml](./packages/kontaktor_overvaking_status_eksempel.yaml) | 2 per tavle, 5 for anlegget | Antall feil og status per tavle (grønn / gul / rød), antall feil totalt, Fellesfeil, Fellesfeil årsak, samlet status og statustekst til hjemsiden |
-| Kontaktor - Fellesfeil varsel | [blueprints/automation/kontaktor_fellesfeil.yaml](./blueprints/automation/kontaktor_fellesfeil.yaml) | 1 robot for anlegget | Varsler straks når en robot er AV eller en annen feil slår inn, samlet påminnelse, «OK igjen» og «Tilbake i normal drift» |
+| Kontaktor - Fellesfeil varsel | [blueprints/automation/kontaktor_fellesfeil.yaml](./blueprints/automation/kontaktor_fellesfeil.yaml) | 1 robot for anlegget | Sender alle varsler: ny feil straks, kontaktor i manuell, samlet påminnelse annenhver dag kl. 09:00, «OK igjen» og «Tilbake i normal drift» |
 | Andre feil (valgfri) | Samme eksempelfil som status-sensorene | Etter behov per tavle | F.eks. kaldt varmtvann eller varmepumpe som ikke leverer varme. binary_sensor med forsinkelse |
-| Feil sist varslet | – | 1 for anlegget | input_datetime som den overordnede roboten bruker |
+| Feil sist varslet og Varslede feil | – | 1 av hver for anlegget | input_datetime og input_text som den overordnede roboten bruker |
 | Dashbord | [dashboards/kontaktor_overvaking_dashbord_eksempel.yaml](./dashboards/kontaktor_overvaking_dashbord_eksempel.yaml) | 4 typer visninger og 1 hjemsideknapp | Oversikt, side og admin-side per tavle, admin info, lang knapp på hjemsiden |
 | Pushover-script | [blueprints/scripts/varsel_pushover.yaml](./blueprints/scripts/varsel_pushover.yaml) | 1 script | Sender varslene. Versjon 2026.08.01 eller nyere |
 
@@ -26,13 +27,14 @@ Funksjonen er beskrevet i [README_kontaktor_styring_overvaking.md](./README_kont
 Kjeden er:
 
 ```
-bryter + spole + last → <bryternavn> - Robot → <bryternavn> Feil (feil-hjelper)
+bryter + spole + last → <bryternavn> - Robot → <navn> Feiltekst ──→ <Anlegg> - Robot (overordnet) → Pushover
+                                              → <bryternavn> Feil (feil-hjelper, til dashbordet)
                                                         ↓
            Antall feil per tavle → Status per tavle → Antall feil totalt → Fellesfeil + Fellesfeil årsak
                                        ↑
                Andre feil per tavle (f.eks. varmtvann, varmepumpe)
-                                                        ↓
-                                  <Anlegg> - Robot (overordnet) → Pushover
+                                       ↓
+                          <Anlegg> - Robot (overordnet) → Pushover
 
 Status per tavle → <Anlegg> - Status + <Anlegg> - Status tekst → hjemsideknappen (grønn / gul / rød)
 ```
@@ -51,8 +53,8 @@ Hvem varsler hva:
 
 | Hvem | Sender |
 |---|---|
-| Robot per kontaktor | Feilvarsel med hva som er feil, og «OK igjen» |
-| Overordnet robot | Straks-varsel når en robot er AV, feilvarsel og «OK igjen» for andre feil, samlet påminnelse hver 24. time så lenge Fellesfeil står, «Tilbake i normal drift» bare hvis den selv har varslet |
+| Robot per kontaktor | Ingenting. Den finner feilen og skriver feilteksten. Er den overordnede roboten AV, varsler den selv |
+| Overordnet robot | Alt: ny feil straks (også når andre feil står), andre feil, kontaktor i manuell, samlet påminnelse annenhver dag kl. 09:00, «OK igjen» og «Tilbake i normal drift» |
 
 ## 2. Arbeidsregler
 
@@ -104,6 +106,8 @@ Se på historikken for spole og last for hver kontaktor, 3–7 døgn (mer i [REA
 | Hjelper | Type | Navn | Entitets-ID | Merknad |
 |---|---|---|---|---|
 | Feil per kontaktor | input_boolean | `<bryternavn> Feil` | `input_boolean.<bryter-ID uten switch.>_feil` | Ikon `mdi:bell-alert` |
+| Feiltekst per kontaktor | input_text, maks 255 tegn | `<navn i varsel> Feiltekst`, f.eks. «VVB XK1 (RS52) Feiltekst» | `input_text.<bryter-ID uten switch.>_feiltekst` | Navnet uten «Feiltekst» står i varselet |
+| Varslede feil | input_text, maks 255 tegn | `<Anlegg> - Varslede feil` | `input_text.<anlegg>_varslede_feil` | Fylles ut av den overordnede roboten. Skal ikke endres for hånd |
 | Feil sist varslet | input_datetime (dato og tid) | `<Anlegg> - Feil sist varslet` | `input_datetime.<anlegg>_feil_sist_varslet` | Ikon `mdi:bell-ring`. Sett til 2000-01-01 00:00 når den er laget |
 
 Opprettes hjelperne i brukergrensesnittet, lages ID-en av navnet. Endre ID-en etterpå slik at den følger tabellen, f.eks. `switch.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1` → `input_boolean.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_feil`.
@@ -139,7 +143,8 @@ use_blueprint:
       - binary_sensor.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_overheating
       - binary_sensor.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_overvoltage
       - binary_sensor.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_overpowering
-    send_scheduled_reminder: false   # den overordnede roboten (§9) sender samlet påminnelse
+    fault_text: input_text.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_feiltekst
+    common_robot: automation.tappevann_robot   # den overordnede roboten (§9) varsler
 ```
 
 - `expected_state: alltid_pa` for kontaktorer som skal ligge inne hele tiden. `ingen` for kontaktorer som styres av noe annet. `folger` sammen med `desired_entity` for kontaktorer som skal følge en entitet.
@@ -165,7 +170,8 @@ Bruk [packages/kontaktor_overvaking_status_eksempel.yaml](./packages/kontaktor_o
 | Tavle (valgfri) | `binary_sensor.<anlegg>_<tavle>_<hva>_feil` | `<Anlegg> - <tavle> <Hva>`, f.eks. `Tappevann - RS50-54 Varmtvann` | Andre feil. Mal med «Forsinkelse på» (hvor lenge feilen må stå) og «Forsinkelse av». `device_class: problem`. Navnet står i varselet |
 | Anlegg | `sensor.<anlegg>_antall_feil` | `<Anlegg> - Antall feil` | Summen av tavlene |
 | Anlegg | `binary_sensor.<anlegg>_fellesfeil` | `<Anlegg> - Fellesfeil` | En tavle har Avvik eller Problem, eller den overordnede roboten er AV. `device_class: problem`. «Under sjekk» gir ikke fellesfeil |
-| Anlegg | `sensor.<anlegg>_fellesfeil_arsak` | `<Anlegg> - Fellesfeil årsak` | F.eks. «RS60-62: feil på XK3, XK4.» eller «Ingen feil» (maks 255 tegn). Brukes i Pushover |
+| Anlegg | `sensor.<anlegg>_fellesfeil_arsak` | `<Anlegg> - Fellesfeil årsak` | F.eks. «RS60-62: feil på XK3, XK4.» eller «Ingen feil» (maks 255 tegn). Vises på dashbordet |
+| Tavle | `sensor.<anlegg>_<tavle>_<feil>_feiltekst` | `<Anlegg> - <tavle> <feil> feiltekst` | Forklaring til en av «Andre feil», f.eks. «Leverer ikke varme (tur VP 19 °C, sirkulasjon 19 °C)». Samme ID som feilsensoren med «tekst» bak. Brukes i Pushover |
 | Anlegg | `sensor.<anlegg>_status` | `<Anlegg> - Status` | Verste status av tavlene: Problem / Avvik / Under sjekk / I drift. Den overordnede roboten AV gir Avvik. Farge på hjemsideknappen |
 | Anlegg | `sensor.<anlegg>_status_tekst` | `<Anlegg> - Status tekst` | Kort tekst til hjemsideknappen, skrevet for vaktmester, f.eks. «2 av 6 beredere med feil på RS60-62, varmepumpe RS50-54 under sjekk» eller «Alt i drift» |
 
@@ -187,9 +193,11 @@ alias: Tappevann - Robot
 use_blueprint:
   path: surematu/kontaktor_fellesfeil.yaml
   input:
-    common_fault: binary_sensor.tappevann_fellesfeil
-    common_fault_reason: sensor.tappevann_fellesfeil_arsak
+    fault_texts:
+      - input_text.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_feiltekst
+      # … én per kontaktor
     fault_notified: input_datetime.tappevann_feil_sist_varslet
+    fault_memory: input_text.tappevann_varslede_feil
     notify_prefix: Tappevann
     robots:
       - automation.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_robot
@@ -203,7 +211,9 @@ Ta med `automation.<anlegg>_robot` i Fellesfeil og Fellesfeil årsak (se eksempe
 
 Andre feil trenger ingen egen automasjon. Den overordnede roboten varsler dem.
 
-**Kontroll:** skru roboten av og på. Sporloggen (steg 6, `decision_text`) skal si hva den vurderte. Står Fellesfeil fordi en kontaktor har feil, skal den ikke sende noe (kontaktorens robot har varslet).
+**Uten at noen får varsel under innleggingen:** sett `pushover_destination: ""` først. Skru robotene per kontaktor av og på, og vent til «Varslede feil» er fylt ut. Ta så bort linjen. Feil som sto fra før, kommer i neste påminnelse.
+
+**Kontroll:** skru roboten av og på. Sporloggen (steg 12, `decision_text`) skal si hvor mange feil som står, og hvor mange som er nye.
 
 ## 10. Dashbord
 
@@ -224,6 +234,7 @@ Valg som er gjort, og som bør beholdes for at anleggene skal se like ut:
 | Ord | Sidene som bruker og vaktmester ser, sier «bereder», ikke «kontaktor» (f.eks. «2 av 6 beredere med feil») | En vaktmester forstår det, og kan si hva som er feil når de ringer |
 | Kontaktorkort | Bubble Card `switch`, lyser når PÅ. `tap_action`, `button_action` med `double_tap_action: none` og `hold_action: more-info` | Ser ut som snøsmelt, men et trykk kan aldri slå av kontaktoren |
 | Underknapper | Last, spole, rød bjelle (bare ved feil), robot. `.bubble-sub-button-3` rød | Feil vises bare når den står |
+| Feilboks under kontaktorkortet | Markdown med `ha-alert`: rød med feilteksten ved feil, gul «I manuell» når roboten er av. Skjult ellers (`visibility`) | Hva som er feil står ved kontaktoren det gjelder |
 | Statustekster | Tre markdown-kort med `ha-alert`: success (grønn), warning (gul), error (rød) | Samme farger som z - System (nettverk) |
 | Tavle-fliser | Fire `tile`-kort med `visibility`: grønn, gul (`or` for Avvik og Under sjekk), rød, grå | Standardkort kan ikke bytte farge etter tekst-tilstand |
 | Hjemsideknapp | Bubble Card med `styles` som setter bakgrunn og ikon etter `<Anlegg> - Status`, `rows: 1.719` | Gul brukes også på hjemsiden, så det synes at noe er under sjekk |
@@ -251,9 +262,9 @@ Bruk de samme kallene som i [README_snosmelt_installasjon.md](./README_snosmelt_
 | Nr. | Test | Forventet |
 |---|---|---|
 | 1 | Sporlogg for hver robot etter av/på | Fullført, riktige målinger, ingen feil for kontaktorer som virker |
-| 2 | Kontaktor som står AV med vilje | Feil-hjelper PÅ etter 5 min, rød bjelle, tavla gul (Avvik), Pushover fra roboten |
+| 2 | Kontaktor som står AV med vilje | Feil-hjelper PÅ og feilteksten «Er av, men skal være på» etter 5 min, rød bjelle og rød boks, tavla gul (Avvik), Pushover fra den overordnede roboten |
 | 3 | Feil-hjelper PÅ i noen sekunder | Tavla gul (Avvik), Fellesfeil PÅ og hjemsideknappen gul, tilbake når den slås AV |
-| 4 | Skru av én robot i over 1 minutt (avtales med mottaker) | «🔔 <Anlegg> - Fellesfeil: Overvåkingen er skrudd AV for …» |
+| 4 | Skru av én robot i over 1 minutt (avtales med mottaker) | «🔔 <Anlegg> - I manuell», og gul boks under kontaktoren |
 | 5 | Skru den på igjen | Står ingen annen feil: «✅ <Anlegg> - Tilbake i normal drift» etter 1 minutt |
 | 6 | Kjør den overordnede roboten manuelt | Statusmelding på Pushover, også med andre feil som er PÅ |
 | 7 | Vanlig bruker | Ser ikke admin-delene |
@@ -265,7 +276,7 @@ Testene som gir Pushover (nr. 4–6) avtales på forhånd med den som mottar var
 - Med én strømtang per kurs vises ikke et dødt element som ikke henger på den målte lederen. Spolesjekken viser at kontaktoren trekker inn, ikke at hovedkontaktene leder.
 - Oppstartsjekken dekker ikke på, spole, henger inne og vern. «Ingen last» og «Ikke full last» fanges når avviket oppstår på nytt etter en omstart.
 - Forsinkelsene (f.eks. 72 t for «Ikke full last», 10 t for varmepumpe) starter på nytt ved omstart av Home Assistant. En feil som allerede står, blir stående.
-- Er den overordnede roboten AV, sendes ingen fellesfeil-varsler. Fellesfeil står, og hjemsideknappen blir gul.
-- Listene over kontaktorer må holdes like i Antall feil per tavle og Fellesfeil årsak.
+- Er den overordnede roboten AV, varsler robotene per kontaktor selv, men andre feil og robot av varsles ikke. Fellesfeil står, og hjemsideknappen blir gul.
+- Listene over kontaktorer må holdes like i Antall feil per tavle, Fellesfeil årsak og den overordnede roboten (robot og feiltekst).
 - En varmepumpe som står med vilje (f.eks. nattstopp på grunn av støy) gir «Under sjekk» (gul) så lenge den står. Det sendes ikke varsel.
 - Grensene for «Under sjekk» står flere steder (§8).

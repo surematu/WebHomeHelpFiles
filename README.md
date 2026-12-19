@@ -211,7 +211,9 @@ Installasjon på et nytt anlegg, steg for steg:
 
 ### kontaktor_styring_overvaking.yaml — Kontaktor - Styring og overvåking
 
-Felles blueprint for én kontaktor, enten den bare skal overvåkes (varmtvannsbereder, utelys) eller også styres (snøsmelting). Du velger ønsket tilstand: alltid PÅ, følger en entitet, eller ingen fast tilstand. Automasjonen varsler via Pushover når kontaktoren ikke står som ønsket, når spolen ikke trekker, når lasten mangler eller ikke når full effekt, når kontaktoren henger inne, eller når reléet melder vern. Har kontaktoren ikke egen effektmåler, kan den overvåkes mot tavlas hovedmåler. Det lages én automasjon per kontaktor.
+Felles blueprint for én kontaktor, enten den bare skal overvåkes (varmtvannsbereder, utelys) eller også styres (snøsmelting). Du velger ønsket tilstand: alltid PÅ, følger en entitet, eller ingen fast tilstand. Automasjonen finner feil når kontaktoren ikke står som ønsket, når spolen ikke trekker, når lasten mangler eller ikke når full effekt, når kontaktoren henger inne, eller når reléet melder vern. Har kontaktoren ikke egen effektmåler, kan den overvåkes mot tavlas hovedmåler. Det lages én automasjon per kontaktor.
+
+Hører kontaktoren til en fellesrobot («Kontaktor - Fellesfeil varsel»), skriver automasjonen feilen i en feiltekst-hjelper, og fellesroboten sender varselet. Uten fellesrobot varsler den selv.
 
 Erstatter «Kontaktor - Overvåking» og «Snøsmelt - Styr utgang».
 
@@ -238,13 +240,14 @@ Installasjon på et nytt anlegg, steg for steg:
 
 ### kontaktor_fellesfeil.yaml — Kontaktor - Fellesfeil varsel
 
-Overordnet robot for en gruppe kontaktorer som overvåkes med «Kontaktor - Overvåking» (én robot per kontaktor). Den sender Pushover for anlegget som helhet: straks når en robot for en kontaktor er skrudd av, en samlet påminnelse så lenge fellesfeilen står, og «Tilbake i normal drift» når feilen er borte. Den gjentar ikke det robotene per kontaktor allerede har varslet, slik at det ikke blir dobbeltvarsling. Valgfritt varsler den også andre feil på anlegget, f.eks. kaldt varmtvann eller varmepumpe som ikke leverer varme, uten egen automasjon.
+Fellesrobot som varsler for ett anlegg, f.eks. snøsmelting eller tappevann. Den brukes sammen med «Kontaktor - Styring og overvåking», som er én robot per kurs (kontaktor). Robotene per kurs finner feilene. Fellesroboten sender alle varslene: ny feil med en gang, én samlet påminnelse annenhver dag kl. 09:00, og når det er i orden igjen. Den kan brukes med én kurs eller mange, og er lik for alle anlegg. Valgfritt varsler den også andre feil, f.eks. kaldt varmtvann, varmepumpe som ikke leverer varme, eller at styringen av snøsmeltingen er av.
 
 Detaljert funksjonsbeskrivelse:
 - [README_kontaktor_fellesfeil.md](./README_kontaktor_fellesfeil.md)
 
 Installasjon på et nytt anlegg, steg for steg:
-- [README_kontaktor_installasjon.md](./README_kontaktor_installasjon.md)
+- [README_kontaktor_installasjon.md](./README_kontaktor_installasjon.md) (tappevann)
+- [README_snosmelt_installasjon.md](./README_snosmelt_installasjon.md) (snøsmelting)
 
 ---
 

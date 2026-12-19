@@ -1,30 +1,35 @@
 blueprint:
   name: Kontaktor - Fellesfeil varsel (WebHome Automation)
   description: >
-    Overordnet robot for en gruppe kontaktorer som overvåkes med «Kontaktor -
-    Overvåking» (én robot per kontaktor). Sender Pushover for anlegget som helhet,
-    uten å gjenta det robotene per kontaktor allerede har varslet:
+    Fellesrobot som varsler for ett anlegg, f.eks. snøsmelting eller tappevann. Brukes
+    sammen med «Kontaktor - Styring og overvåking», som er én robot per kurs. Robotene
+    per kurs finner feilene og skriver dem i hver sin feiltekst-hjelper. Denne sender
+    alle varslene. Den kan brukes med én kurs eller mange, og er lik for alle anlegg.
+    Lag én per anlegg: én for snøsmelting og én for tappevann.
 
-    - Robot AV: når en robot for en kontaktor er skrudd av, varsles det med en gang
-      (kontaktoren overvåkes da ikke, og kan ikke varsle selv).
-    - Påminnelse: så lenge fellesfeilen står, sendes en samlet påminnelse med
-      årsaken når det har gått valgt antall timer (standard 24) siden feilen kom
-      eller siden forrige varsel. Den første meldingen om en kontaktorfeil sendes av
-      roboten for kontaktoren, ikke her.
-    - Tilbake i normal drift: når fellesfeilen er borte, men bare hvis denne
-      automasjonen har varslet om feilen.
-    - Andre feil (valgfri): andre feil på anlegget enn kontaktorene, f.eks. kaldt
-      varmtvann eller varmepumpe som ikke leverer varme. Det varsles med en gang en
-      av dem slår inn, og med «OK igjen» når den er borte. Påminnelsen kommer med
-      fellesfeilen.
+    - Ny feil: varsles med en gang, også når en annen feil står fra før. Den nye feilen
+      står først, og de som sto fra før står under.
+    - Robot av: kursen meldes som «i manuell».
+    - Påminnelse: én samlet, annenhver dag kl. 09:00 (kan endres), med alle feil og
+      alle kurser i manuell. Varselet er synlig til neste påminnelse kommer.
+    - OK igjen: når én kurs er i orden og andre fortsatt har feil.
+    - Tilbake i normal drift: når alt er i orden.
+    - Andre feil (valgfri): f.eks. kaldt varmtvann, varmepumpe, eller at automasjonen som
+      styrer snøsmeltingen er av.
 
-    Forutsetter en fellesfeil (binary_sensor), gjerne en årsak-sensor, og hjelperen
-    «<Anlegg> - Feil sist varslet» (input_datetime med dato og tid).
+    Hjelpere som må finnes:
+    - Per kurs: input_text.<bryter-ID>_feiltekst, maks 255 tegn («<navn> Feiltekst»).
+    - Per anlegg: input_datetime «<Anlegg> - Feil sist varslet» (dato og tid), og
+      input_text «<Anlegg> - Varslede feil», maks 255 tegn.
+    - Per annen feil (valgfri): en sensor med forklaring, som heter det samme som
+      feilsensoren med «tekst» bak: binary_sensor.x_feil → sensor.x_feiltekst.
+
+    I hver robot per kurs: velg «Feiltekst-hjelper» og velg denne under «Fellesrobot».
 
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_fellesfeil.md
 
-    Blueprint versjon: 2026.12.00
+    Blueprint versjon: 2026.12.01
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_fellesfeil.yaml
@@ -37,28 +42,22 @@ blueprint:
       name: Hovedinnganger
       icon: mdi:bell-alert
       input:
-        common_fault:
-          name: Fellesfeil
-          description: binary_sensor som er PÅ når anlegget har feil (f.eks. «Tappevann - Fellesfeil»).
-          selector:
-            entity:
-              domain: binary_sensor
-
-        common_fault_reason:
-          name: Fellesfeil årsak (valgfri)
+        fault_texts:
+          name: Feiltekst per kurs
           description: >
-            Sensor med kort tekst om hva som er feil (f.eks. «Tappevann - Fellesfeil årsak»).
-            Brukes i varselteksten.
-          default: ""
+            Feiltekst-hjelperen til hver kurs (input_text.<bryter-ID>_feiltekst). Velg
+            én eller flere. «OK» betyr ingen feil, alt annet er en feil.
           selector:
             entity:
-              domain: sensor
+              domain: input_text
+              multiple: true
 
         robots:
-          name: Roboter per kontaktor
+          name: Roboter per kurs
           description: >
-            Automasjonene fra «Kontaktor - Styring og overvåking», én per kontaktor
-            («<bryternavn> - Robot»). Er én av dem AV, varsles det med en gang.
+            Automasjonene fra «Kontaktor - Styring og overvåking», én per kurs
+            («<bryternavn> - Robot»). Er én av dem AV, meldes kursen som «i manuell».
+            Navnet i varselet hentes fra feiltekst-hjelperen med samme bryter-ID.
           default: []
           selector:
             entity:
@@ -68,12 +67,10 @@ blueprint:
         other_faults:
           name: Andre feil (valgfri)
           description: >
-            binary_sensor-er for andre feil enn kontaktorene, f.eks. «Tappevann - RS50-54
-            Varmtvann» (kaldt varmtvann) eller «Tappevann - RS50-54 Varmepumpe». Er én
-            PÅ i 1 minutt, varsles det med en gang. Når den er AV igjen, sendes «OK igjen».
-            Forsinkelsen (hvor lenge feilen må stå) legges i selve sensoren, f.eks. en
-            mal-hjelper med «Forsinkelse på». Ta dem også med i tavlestatus og årsak, så de
-            gir fellesfeil og kommer med i påminnelsen.
+            binary_sensor-er for andre feil enn kursene, f.eks. «Tappevann - RS50-54
+            Varmepumpe» eller «Snøsmelt - Styring». Er én PÅ i 1 minutt, varsles det.
+            Forsinkelsen (hvor lenge feilen må stå) legges i selve sensoren.
+            Forklaringen hentes fra sensor.<samme ID>tekst hvis den finnes.
           default: []
           selector:
             entity:
@@ -83,12 +80,22 @@ blueprint:
         fault_notified:
           name: Feil sist varslet (input_datetime)
           description: >
-            Hjelper med dato og tid (f.eks. «Tappevann - Feil sist varslet»). Husker når
-            det sist ble varslet, så påminnelsen og «Tilbake i normal drift» bare sendes
-            når det trengs. 2000-01-01 00:00 betyr «ikke varslet».
+            Hjelper med dato og tid (f.eks. «Tappevann - Feil sist varslet»). Brukes til å
+            regne ut neste påminnelse. 2000-01-01 00:00 betyr «ikke varslet».
           selector:
             entity:
               domain: input_datetime
+
+        fault_memory:
+          name: Varslede feil (input_text)
+          description: >
+            Hjelper med maks 255 tegn (f.eks. «Tappevann - Varslede feil»). Husker hvilke
+            feil det er varslet om, så en ny feil oppdages og en gammel ikke varsles om
+            igjen, heller ikke etter omstart. Innholdet er korte koder, 6 tegn per feil,
+            og skal ikke endres for hånd. Plass til 42 feil samtidig.
+          selector:
+            entity:
+              domain: input_text
 
         notify_prefix:
           name: Anlegg i varseltittel
@@ -117,7 +124,8 @@ blueprint:
             −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd),
             1 (Høy prioritet, rødt varsel, omgår stilleperiode),
             2 (nødvarsel som gjentas til det bekreftes).
-            Brukes for fellesfeil, påminnelse og «Tilbake i normal drift».
+            Brukes for ny feil, påminnelse og «Tilbake i normal drift». «OK igjen» for én
+            kurs, og «ikke nådd full last», sendes med 0.
           default: 1
           selector:
             number:
@@ -126,26 +134,39 @@ blueprint:
               step: 1
               mode: box
 
-        feilvarsel_timer:
-          name: Levetid varsel og gjentakelse (timer)
+        reminder_days:
+          name: Påminnelse – hvor ofte (dager)
           description: >
-            Hvor lenge skal varslet være synlig før det forsvinner? Påminnelsen sendes
-            også når det har gått så mange timer siden feilen kom eller forrige varsel.
-          default: 24
+            Påminnelsen sendes så mange dager etter forrige varsel. 2 = annenhver dag.
+            Feil 1. januar kl. 13 gir påminnelse 3. og 5. januar.
+          default: 2
           selector:
             number:
               min: 1
-              max: 168
+              max: 30
               step: 1
-              unit_of_measurement: h
+              unit_of_measurement: dager
               mode: box
+
+        reminder_time:
+          name: Påminnelse – klokkeslett
+          description: >
+            Bruk det samme for alle anlegg, så påminnelsene kommer samtidig. Varselet er
+            synlig til neste påminnelse kommer.
+          default: "09:00:00"
+          selector:
+            time:
+
+        varsel_ved_manuell:
+          name: Send varsel når en robot er slått av (manuell)
+          description: Er den av, sendes ikke eget varsel, men kursen står i påminnelsen hvis det er feil.
+          default: true
+          selector:
+            boolean:
 
         varsel_ved_ok:
           name: Send varsel når feilen er borte
-          description: >
-            Sender «Tilbake i normal drift» når fellesfeilen er borte, men bare hvis
-            denne automasjonen har varslet om feilen. Sender også «OK igjen» når en av
-            «Andre feil» er borte.
+          description: Sender «OK igjen» og «Tilbake i normal drift».
           default: true
           selector:
             boolean:
@@ -165,35 +186,22 @@ blueprint:
             boolean:
 
 mode: queued
-max: 10
+max: 50
+max_exceeded: silent
 
 trace:
   stored_traces: 30
 
-trigger_variables:
-  tv_common_fault: !input common_fault
-  tv_fault_notified: !input fault_notified
-  tv_timer: !input feilvarsel_timer
-
 triggers:
-  # Fellesfeil slår inn (etter 1 minutt, så korte hopp ikke gir kjøring).
+  # En kurs har fått en ny feiltekst, eller er OK igjen.
   - trigger: state
-    entity_id: !input common_fault
-    to: "on"
-    for:
-      minutes: 1
-    id: common_fault
+    entity_id: !input fault_texts
+    not_to:
+      - "unavailable"
+      - "unknown"
+    id: fault_text
 
-  # Fellesfeil er borte.
-  - trigger: state
-    entity_id: !input common_fault
-    from: "on"
-    to: "off"
-    for:
-      minutes: 1
-    id: common_fault_cleared
-
-  # En robot for en kontaktor er skrudd av (eller har feil i oppsettet).
+  # En robot er slått av eller på (eller har feil i oppsettet).
   - trigger: state
     entity_id: !input robots
     to:
@@ -203,38 +211,26 @@ triggers:
       minutes: 1
     id: robot_off
 
-  # En av «Andre feil» slår inn. Ikke fra «unavailable», så en omlasting av
-  # sensoren ikke gir nytt varsel.
+  - trigger: state
+    entity_id: !input robots
+    to: "on"
+    for:
+      minutes: 1
+    id: robot_on
+
+  # En av «Andre feil» slår inn eller er borte.
   - trigger: state
     entity_id: !input other_faults
-    to: "on"
-    not_from:
-      - "unavailable"
+    to:
+      - "on"
+      - "off"
     for:
       minutes: 1
     id: other_fault
 
-  # En av «Andre feil» er borte.
-  - trigger: state
-    entity_id: !input other_faults
-    from: "on"
-    to: "off"
-    for:
-      minutes: 1
-    id: other_fault_cleared
-
-  # Påminnelse: fellesfeilen har stått så lenge siden den kom eller forrige varsel.
-  - trigger: template
-    id: reminder_due
-    value_template: >-
-      {% set ff = states[tv_common_fault] %}
-      {% if ff is none or ff.state != 'on' %}
-        false
-      {% else %}
-        {% set start = as_timestamp(ff.last_changed) %}
-        {% set sent = as_timestamp(states(tv_fault_notified), 0) %}
-        {{ (as_timestamp(now()) - ([start, sent] | max)) >= ((tv_timer | float(24)) * 3600) }}
-      {% endif %}
+  - trigger: time
+    at: !input reminder_time
+    id: reminder
 
   - trigger: homeassistant
     event: start
@@ -248,225 +244,357 @@ triggers:
 actions:
   - alias: Steg 1 – Les innstillinger fra blueprint
     variables:
-      io_common_fault: !input common_fault
-      io_common_fault_reason: !input common_fault_reason
+      io_fault_texts: !input fault_texts
       io_robots: !input robots
       io_other_faults: !input other_faults
       io_fault_notified: !input fault_notified
+      io_fault_memory: !input fault_memory
       io_notify_prefix: !input notify_prefix
       pushover_destination: !input pushover_destination
       pushover_priority: !input pushover_priority
-      io_feilvarsel_timer: !input feilvarsel_timer
+      io_reminder_days: !input reminder_days
+      io_reminder_time: !input reminder_time
+      io_varsel_ved_manuell: !input varsel_ved_manuell
       io_varsel_ved_ok: !input varsel_ved_ok
       io_varsel_ved_manuell_kjoring: !input varsel_ved_manuell_kjoring
 
   - alias: Steg 2 – Hvorfor kjører automasjonen nå
     variables:
-      is_manual_run: "{{ trigger is none or trigger.platform not in ['state', 'homeassistant', 'template'] }}"
+      is_manual_run: "{{ trigger is none or trigger.platform not in ['state', 'homeassistant', 'template', 'time'] }}"
       trigger_id: "{{ trigger.id if trigger is not none and trigger.id is defined else 'manual_run' }}"
+      trigger_entity: "{{ trigger.entity_id if trigger is not none and trigger.id is defined and trigger.id in ['fault_text', 'robot_off', 'robot_on', 'other_fault'] else '' }}"
       trigger_text: >-
         {{ {
-          'common_fault': 'Fellesfeil slo inn',
-          'common_fault_cleared': 'Fellesfeil er borte',
-          'robot_off': 'En robot for en kontaktor ble skrudd av',
-          'other_fault': 'En av «Andre feil» slo inn',
-          'other_fault_cleared': 'En av «Andre feil» er borte',
-          'reminder_due': 'Tid for påminnelse (fellesfeilen står fortsatt)',
+          'fault_text': 'Feilteksten for en kurs er endret',
+          'robot_off': 'En robot for en kurs ble slått av',
+          'robot_on': 'En robot for en kurs ble slått på',
+          'other_fault': 'En av «Andre feil» slo inn eller er borte',
+          'reminder': 'Daglig sjekk av om det er tid for påminnelse',
           'ha_start': 'Home Assistant startet',
           'automation_enabled': 'Automasjonen ble skrudd på',
           'manual_run': 'Kjørt manuelt'
         }.get(trigger_id, trigger_id) }}
-      trigger_robot: "{{ trigger.entity_id if trigger is not none and trigger.id is defined and trigger.id == 'robot_off' else '' }}"
-      trigger_other: "{{ trigger.entity_id if trigger is not none and trigger.id is defined and trigger.id in ['other_fault', 'other_fault_cleared'] else '' }}"
 
-  - alias: Steg 3 – Anlegg i varseltittel
+  # Mister f.eks. en hel tavle kontakten, kommer feilene fra flere kurser nesten samtidig.
+  # Den første kjøringen venter 60 sekunder og tar med alle. Kjøringene som har stått i kø
+  # bak den venter ikke, og finner ingenting nytt.
+  - alias: Steg 3 – Samle feil som kommer samtidig i ett varsel
     variables:
-      notify_prefix: "{{ (io_notify_prefix | string | trim) if (io_notify_prefix | string | trim) != '' else 'Kontaktor' }}"
+      trigger_age_s: >-
+        {{ (as_timestamp(now()) - as_timestamp(trigger.to_state.last_changed)) | round(0) | int
+           if trigger_id == 'fault_text' and trigger.to_state is not none else 999 }}
+      collect_s: "{{ 60 if (trigger_age_s | int(999)) < 30 else (180 if trigger_id == 'ha_start' else 0) }}"
 
-  - alias: Steg 4 – Les fellesfeil, årsak og roboter
-    variables:
-      fault_on: "{{ is_state(io_common_fault, 'on') }}"
-      fault_since: >-
-        {% set ff = states[io_common_fault] %}
-        {{ (as_timestamp(ff.last_changed) | timestamp_custom('%d.%m. kl. %H:%M')) if (ff is not none and ff.state == 'on') else '' }}
-      reason_text: >-
-        {% set r = states(io_common_fault_reason) if (io_common_fault_reason is string and io_common_fault_reason != '') else '' %}
-        {{ r if r not in ['', 'unknown', 'unavailable', 'Ingen feil'] else '' }}
-      robot_list: "{{ ([io_robots] if io_robots is string else (io_robots or [])) | reject('eq', '') | list }}"
-      robots_off: >-
-        {% set ns = namespace(l=[]) %}
-        {% for r in (([io_robots] if io_robots is string else (io_robots or [])) | reject('eq', '') | list) %}
-          {% if not is_state(r, 'on') %}{% set ns.l = ns.l + [state_attr(r, 'friendly_name') or r] %}{% endif %}
-        {% endfor %}
-        {{ ns.l }}
-      # Navn på «Andre feil» uten «<anlegg> - » foran (står allerede i varseltittelen).
-      others_on: >-
-        {% set p = notify_prefix ~ ' - ' %}
-        {% set ns = namespace(l=[]) %}
-        {% for e in (([io_other_faults] if io_other_faults is string else (io_other_faults or [])) | reject('eq', '') | list) %}
-          {% if is_state(e, 'on') %}
-            {% set n = state_attr(e, 'friendly_name') or e %}
-            {% set ns.l = ns.l + [n[(p | length):] if n.startswith(p) else n] %}
-          {% endif %}
-        {% endfor %}
-        {{ ns.l }}
-      trigger_other_name: >-
-        {% set p = notify_prefix ~ ' - ' %}
-        {% set n = (state_attr(trigger_other, 'friendly_name') or trigger_other) if trigger_other != '' else '' %}
-        {{ n[(p | length):] if n.startswith(p) else n }}
-      trigger_other_since: >-
-        {% set s = states[trigger_other] if trigger_other != '' else none %}
-        {{ (as_timestamp(s.last_changed) | timestamp_custom('%d.%m. kl. %H:%M')) if s is not none else '' }}
-
-  - alias: Steg 5 – Er det varslet om denne feilen allerede
-    variables:
-      notified_ts: "{{ as_timestamp(states(io_fault_notified), 0) }}"
-      notified: "{{ (notified_ts | float(0)) > as_timestamp('2000-01-02 00:00:00') }}"
-      can_notify: "{{ (pushover_destination | string | trim) != '' }}"
-
-  - alias: Steg 6 – Avgjør hva som skal sendes
-    variables:
-      send_robot_alert: >-
-        {{ (robots_off | count) > 0
-           and (trigger_id == 'robot_off'
-                or (trigger_id in ['common_fault', 'automation_enabled', 'ha_start'] and not notified)) }}
-      send_other_alert: "{{ trigger_id == 'other_fault' and trigger_other != '' and is_state(trigger_other, 'on') }}"
-      send_other_ok: "{{ trigger_id == 'other_fault_cleared' and trigger_other != '' and is_state(trigger_other, 'off') }}"
-      send_reminder: "{{ trigger_id == 'reminder_due' and fault_on }}"
-      send_ok: >-
-        {{ trigger_id in ['common_fault_cleared', 'automation_enabled', 'ha_start', 'manual_run']
-           and not fault_on and notified }}
-      decision_text: >-
-        Fellesfeil {{ 'PÅ siden ' ~ fault_since if fault_on else 'AV' }}.
-        Roboter AV: {{ (robots_off | join(', ')) if (robots_off | count) > 0 else 'ingen' }}.
-        Andre feil PÅ: {{ (others_on | join(', ')) if (others_on | count) > 0 else 'ingen' }}.
-        Varslet fra før: {{ 'ja' if notified else 'nei' }}.
-        → {% if send_robot_alert %}robot AV-varsel{% elif send_other_alert %}feilvarsel for {{ trigger_other_name }}{% elif send_other_ok %}OK igjen for {{ trigger_other_name }}{% elif send_reminder %}påminnelse{% elif send_ok %}tilbake i normal drift{% else %}ingen varsel (kontaktor-robotene varsler selv){% endif %}.
-
-  - alias: Steg 7 – Robot AV – varsle med en gang
+  - alias: Steg 3-B – Vent
     if:
       - condition: template
-        value_template: "{{ send_robot_alert }}"
+        value_template: "{{ (collect_s | int(0)) > 0 }}"
     then:
-      - alias: Steg 7-A – Husk at det er varslet
-        action: input_datetime.set_datetime
-        target:
-          entity_id: "{{ io_fault_notified }}"
-        data:
-          datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
-      - alias: Steg 7-B – Send varsel
+      - delay:
+          seconds: "{{ collect_s | int(0) }}"
+
+  - alias: Steg 4 – Lister og navn
+    variables:
+      notify_prefix: "{{ (io_notify_prefix | string | trim) if (io_notify_prefix | string | trim) != '' else 'Kontaktor' }}"
+      text_list: "{{ ([io_fault_texts] if io_fault_texts is string else (io_fault_texts or [])) | reject('eq', '') | list }}"
+      robot_list: "{{ ([io_robots] if io_robots is string else (io_robots or [])) | reject('eq', '') | list }}"
+      other_list: "{{ ([io_other_faults] if io_other_faults is string else (io_other_faults or [])) | reject('eq', '') | list }}"
+
+  # status: feil, manuell, ok eller ukjent. «ukjent» (f.eks. midt i en omlasting) gir
+  # verken ny feil eller «OK igjen».
+  - alias: Steg 5 – Tabell over kursene (robot og feiltekst)
+    variables:
+      circuit_table: >-
+        {% set ns = namespace(rows=[], used=[]) %}
+        {% for e in text_list %}
+          {% set base = e.split('.')[1] | regex_replace('_feiltekst$', '') %}
+          {% set robot = 'automation.' ~ base ~ '_robot' %}
+          {% set navn = (state_attr(e, 'friendly_name') or e) | regex_replace(' *-? *Feiltekst$', '') | regex_replace('\\(\\+([^=)]+)=[^)]*\\)', '(\\1)') %}
+          {% set t = states(e) %}
+          {% set has_robot = robot in robot_list %}
+          {% set r_state = states(robot) if has_robot else 'on' %}
+          {% set r_age = (as_timestamp(now()) - as_timestamp(states[robot].last_changed)) if (has_robot and states[robot] is not none) else 999 %}
+          {% if has_robot %}{% set ns.used = ns.used + [robot] %}{% endif %}
+          {% set status = ('manuell' if r_age >= 55 else 'ukjent') if r_state != 'on'
+             else ('ukjent' if t in ['unknown', 'unavailable', ''] else ('ok' if t == 'OK' else 'feil')) %}
+          {% set ns.rows = ns.rows + [{'id': e, 'navn': navn, 'status': status, 'tekst': t if status == 'feil' else ''}] %}
+        {% endfor %}
+        {% for r in robot_list if r not in ns.used %}
+          {% set navn = (state_attr(r, 'friendly_name') or r) | regex_replace(' *- *Robot$', '') | regex_replace('\\(\\+([^=)]+)=[^)]*\\)', '(\\1)') %}
+          {% set r_age = (as_timestamp(now()) - as_timestamp(states[r].last_changed)) if states[r] is not none else 999 %}
+          {% set status = 'ok' if is_state(r, 'on') else ('manuell' if r_age >= 55 else 'ukjent') %}
+          {% set ns.rows = ns.rows + [{'id': r, 'navn': navn, 'status': status, 'tekst': ''}] %}
+        {% endfor %}
+        {{ ns.rows }}
+
+  - alias: Steg 6 – Tabell over andre feil
+    variables:
+      other_table: >-
+        {% set p = notify_prefix ~ ' - ' %}
+        {% set ns = namespace(rows=[]) %}
+        {% for e in other_list %}
+          {% set n = state_attr(e, 'friendly_name') or e %}
+          {% set navn = (n[(p | length):] if n.startswith(p) else n) | regex_replace(' *Feil$', '') %}
+          {% set d = states('sensor.' ~ e.split('.')[1] ~ 'tekst') %}
+          {% set tekst = d if d not in ['unknown', 'unavailable', '', 'OK'] else 'Har feil' %}
+          {% set status = 'feil' if is_state(e, 'on') else ('ok' if is_state(e, 'off') else 'ukjent') %}
+          {% set ns.rows = ns.rows + [{'id': e, 'navn': navn, 'status': status, 'tekst': tekst if status == 'feil' else ''}] %}
+        {% endfor %}
+        {{ ns.rows }}
+
+  # Kode per feil: 4 tegn for kursen og 2 for typen feil. Typen er teksten foran parentesen,
+  # så en måleverdi som endrer seg er ikke en ny feil. «Ingen kontakt» og «er av» er samme type.
+  - alias: Steg 7 – Kode for hver feil som står nå
+    variables:
+      fault_codes: >-
+        {% set ns = namespace(c=[]) %}
+        {% for r in circuit_table + other_table %}
+          {% set h = (r.id | md5)[:4] %}
+          {% if r.status == 'manuell' %}{% set ns.c = ns.c + [h ~ 'mm'] %}
+          {% elif r.status == 'feil' %}
+            {% for part in (r.tekst.split(' · ') if r.id in text_list else ['annen feil']) %}
+              {% set k = part.split(' (')[0] | trim %}
+              {% set k = 'av' if k is search('^(Ingen kontakt med|Er av, men skal)') else k %}
+              {% set ns.c = ns.c + [h ~ (k | md5)[:2]] %}
+            {% endfor %}
+          {% endif %}
+        {% endfor %}
+        {{ 'k' ~ (ns.c | unique | join('')) }}
+
+  - alias: Steg 8 – Hva er det varslet om fra før
+    variables:
+      memory_raw: "{{ states(io_fault_memory) }}"
+      codes_before: >-
+        {% set m = states(io_fault_memory) %}
+        {% set m = m[1:] if m not in ['unknown', 'unavailable', ''] else '' %}
+        {% set ns = namespace(c=[]) %}
+        {% for i in range(0, m | length, 6) %}{% set ns.c = ns.c + ['#' ~ m[i:i + 6]] %}{% endfor %}
+        {{ ns.c }}
+      codes_now: >-
+        {% set m = fault_codes[1:] %}
+        {% set ns = namespace(c=[]) %}
+        {% for i in range(0, m | length, 6) %}{% set ns.c = ns.c + ['#' ~ m[i:i + 6]] %}{% endfor %}
+        {{ ns.c }}
+
+  - alias: Steg 9 – Sammenlign – hva er nytt, hva står fra før, og hva er i orden igjen
+    variables:
+      rows_marked: >-
+        {% set new_h = codes_now | reject('in', codes_before) | map('truncate', 5, True, '', 0) | list %}
+        {% set old_h = codes_before | map('truncate', 5, True, '', 0) | list %}
+        {% set ns = namespace(rows=[]) %}
+        {% for r in circuit_table + other_table %}
+          {% set h = '#' ~ (r.id | md5)[:4] %}
+          {% set sammen = 'ny' if (r.status in ['feil', 'manuell'] and h in new_h)
+             else ('star' if r.status in ['feil', 'manuell']
+             else ('i orden igjen' if (r.status == 'ok' and h in old_h)
+             else ('ukjent, sto fra før' if (r.status == 'ukjent' and h in old_h) else ''))) %}
+          {% set ns.rows = ns.rows + [dict(r, mot_forrige=sammen, var_manuell=((h ~ 'mm') in codes_before))] %}
+        {% endfor %}
+        {{ ns.rows }}
+
+  - alias: Steg 10 – Lister til varselet
+    variables:
+      new_faults: "{{ rows_marked | selectattr('mot_forrige', 'eq', 'ny') | selectattr('status', 'eq', 'feil') | list }}"
+      new_manual: "{{ rows_marked | selectattr('mot_forrige', 'eq', 'ny') | selectattr('status', 'eq', 'manuell') | list }}"
+      old_faults: "{{ rows_marked | selectattr('mot_forrige', 'eq', 'star') | selectattr('status', 'eq', 'feil') | list }}"
+      old_manual: "{{ rows_marked | selectattr('mot_forrige', 'eq', 'star') | selectattr('status', 'eq', 'manuell') | list }}"
+      cleared: "{{ rows_marked | selectattr('mot_forrige', 'eq', 'i orden igjen') | list }}"
+      unknown_before: "{{ rows_marked | selectattr('mot_forrige', 'eq', 'ukjent, sto fra før') | list }}"
+
+  - alias: Steg 11 – Tidspunkter – forrige varsel og neste påminnelse
+    variables:
+      notified_ts: "{{ as_timestamp(states(io_fault_notified), 0) | float(0) }}"
+      was_notified: "{{ (notified_ts | float(0)) > as_timestamp('2000-01-02 00:00:00') }}"
+      days_since_notified: >-
+        {{ (now().date() - ((notified_ts | float(0)) | as_datetime | as_local).date()).days if was_notified else 999 }}
+      reminder_due: "{{ now() >= today_at(io_reminder_time) and (days_since_notified | int(999)) >= (io_reminder_days | int(2)) }}"
+      next_reminder_ts: "{{ as_timestamp(today_at(io_reminder_time) + timedelta(days=(io_reminder_days | int(2)))) }}"
+      next_reminder_text: >-
+        {% set d = (next_reminder_ts | float(0)) | as_datetime | as_local %}
+        {{ ['mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag', 'søndag'][d.weekday()] }} {{ d.day }}.{{ d.month }}. kl. {{ d.strftime('%H:%M') }}
+      # Varselet er synlig til neste påminnelse kommer. Hele minutter, i timer med desimaler.
+      alert_ttl_hours: "{{ (((next_reminder_ts | float(0)) - as_timestamp(now())) / 3600) | round(3) }}"
+
+  - alias: Steg 12 – Avgjør hva som skal sendes
+    variables:
+      can_notify: "{{ (pushover_destination | string | trim) != '' }}"
+      anything_wrong: "{{ (new_faults + new_manual + old_faults + old_manual) | count > 0 }}"
+      send_new: "{{ (new_faults | count) > 0 or ((new_manual | count) > 0 and io_varsel_ved_manuell) }}"
+      send_reminder: "{{ not send_new and not is_manual_run and anything_wrong and reminder_due }}"
+      send_ok: "{{ (cleared | count) > 0 and io_varsel_ved_ok and (cleared | rejectattr('var_manuell') | list | count > 0 or io_varsel_ved_manuell) }}"
+      all_ok: "{{ not anything_wrong and (unknown_before | count) == 0 }}"
+      decision_text: >-
+        {{ trigger_text }}. Feil nå: {{ (new_faults + old_faults) | count }} ({{ new_faults | count }} nye).
+        I manuell: {{ (new_manual + old_manual) | count }} ({{ new_manual | count }} nye). I orden igjen: {{ cleared | count }}.
+        Forrige varsel: {{ ((notified_ts | float(0)) | timestamp_custom('%d.%m. kl. %H:%M')) if was_notified else 'ingen' }}.
+        → {% if send_new %}varsel om ny feil{% elif send_reminder %}påminnelse{% elif not send_ok %}ingen varsel{% endif %}{{ (' og ' if send_new or send_reminder else '') ~ ('tilbake i normal drift' if all_ok else 'OK igjen') if send_ok else '' }}.
+
+  - alias: Steg 13 – Tekst – linjer til varselet
+    variables:
+      lines_new: "{% set ns = namespace(l=[]) %}{% for r in new_faults %}{% set ns.l = ns.l + ['- ' ~ r.navn ~ ': ' ~ r.tekst] %}{% endfor %}{{ ns.l }}"
+      lines_old: "{% set ns = namespace(l=[]) %}{% for r in old_faults %}{% set ns.l = ns.l + ['- ' ~ r.navn ~ ': ' ~ r.tekst] %}{% endfor %}{{ ns.l }}"
+      names_new_manual: "{{ new_manual | map(attribute='navn') | join(', ') }}"
+      names_all_manual: "{{ (new_manual + old_manual) | map(attribute='navn') | join(', ') }}"
+      names_old_manual: "{{ old_manual | map(attribute='navn') | join(', ') }}"
+      names_cleared: "{{ cleared | map(attribute='navn') | join(', ') }}"
+      names_still: "{{ (new_faults + old_faults) | map(attribute='navn') | join(', ') }}"
+      reminder_line: "Neste påminnelse: {{ next_reminder_text | trim }} hvis feilen står."
+
+  # Første avsnitt er det korte oppsummeringer (SMS og app-varsel) bruker. Det skal bare
+  # handle om det som er nytt.
+  - alias: Steg 14 – Varsel om ny feil eller kurs i manuell
+    if:
+      - condition: template
+        value_template: "{{ send_new }}"
+    then:
+      - alias: Steg 14-A – Tittel og melding
+        variables:
+          new_title: "{{ '🔔 ' ~ notify_prefix ~ (' - Fellesfeil' if (new_faults | count) > 0 else ' - I manuell') }}"
+          manual_sentence: >-
+            {{ names_new_manual }} er i manuell. {{ 'Roboten er slått av, så kursen styres og overvåkes ikke.' if (new_manual | count) == 1 else 'Robotene er slått av, så kursene styres og overvåkes ikke.' }}
+          new_paragraph: >-
+            {% if (new_faults | count) == 1 %}
+              Ny feil på {{ new_faults[0].navn }}: {{ new_faults[0].tekst }}.
+            {% elif (new_faults | count) > 1 %}
+              {{ (new_faults | count) ~ ' nye feil:\n' ~ (lines_new | join('\n')) }}
+            {% else %}
+              {{ manual_sentence | trim }}
+            {% endif %}
+          more_paragraphs: >-
+            {% set ns = namespace(p=[]) %}
+            {% if (new_faults | count) > 0 and (new_manual | count) > 0 %}{% set ns.p = ns.p + [manual_sentence | trim] %}{% endif %}
+            {% if (lines_old | count) > 0 %}{% set ns.p = ns.p + ['Fra før:\n' ~ (lines_old | join('\n'))] %}{% endif %}
+            {% if (old_manual | count) > 0 %}{% set ns.p = ns.p + ['I manuell fra før: ' ~ names_old_manual ~ '.'] %}{% endif %}
+            {{ ns.p + [reminder_line] }}
+          new_message: "{{ ([new_paragraph | trim] + more_paragraphs) | join('\n\n') }}"
+          # «Ikke nådd full last» er oftest redusert effekt, ikke stopp.
+          new_priority: "{{ 0 if (new_manual | count) == 0 and (new_faults | rejectattr('tekst', 'search', '^Ikke nådd full last') | list | count) == 0 else (pushover_priority | int(1)) }}"
+      - alias: Steg 14-B – Send
         if:
           - condition: template
             value_template: "{{ can_notify }}"
         then:
           - action: script.varsel_pushover_send_melding_webhome
             data:
-              title: "🔔 {{ notify_prefix }} - Fellesfeil"
-              message: |-
-                Overvåkingen er skrudd AV for: {{ robots_off | join(', ') }}.
-                Kontaktoren overvåkes ikke før roboten er PÅ igjen.
-                {{ ('Status: ' ~ reason_text) if reason_text != '' else '' }}
-                Varselet gjentas etter {{ io_feilvarsel_timer | int }} timer hvis feilen står.
+              title: "{{ new_title }}"
+              message: "{{ new_message }}"
               destination: "{{ pushover_destination }}"
-              priority: "{{ pushover_priority | int(1) }}"
-              ttl_hours: "{{ io_feilvarsel_timer | int(24) }}"
+              priority: "{{ new_priority | int(1) }}"
+              ttl_hours: "{{ alert_ttl_hours }}"
 
-  - alias: Steg 8 – Annen feil – varsle med en gang
-    if:
-      - condition: template
-        value_template: "{{ send_other_alert and can_notify }}"
-    then:
-      - action: script.varsel_pushover_send_melding_webhome
-        data:
-          title: "🔔 {{ notify_prefix }} feil - {{ trigger_other_name }}"
-          message: |-
-            {{ trigger_other_name }} har feil siden {{ trigger_other_since }}.
-            {{ ('Status: ' ~ reason_text) if reason_text != '' else '' }}
-            Påminnelse etter {{ io_feilvarsel_timer | int }} timer hvis feilen står.
-          destination: "{{ pushover_destination }}"
-          priority: "{{ pushover_priority | int(1) }}"
-          ttl_hours: "{{ io_feilvarsel_timer | int(24) }}"
-
-  - alias: Steg 9 – Annen feil er borte – OK igjen (valgfri)
-    if:
-      - condition: template
-        value_template: "{{ send_other_ok and io_varsel_ved_ok and can_notify }}"
-    then:
-      - action: script.varsel_pushover_send_melding_webhome
-        data:
-          title: "✅ {{ notify_prefix }} OK igjen - {{ trigger_other_name }}"
-          message: |-
-            {{ trigger_other_name }} er OK igjen.
-            {{ ('Fortsatt feil: ' ~ reason_text) if (fault_on and reason_text != '') else '' }}
-          destination: "{{ pushover_destination }}"
-          priority: "{{ pushover_priority | int(1) }}"
-          ttl_hours: "{{ io_feilvarsel_timer | int(24) }}"
-
-  - alias: Steg 10 – Påminnelse så lenge fellesfeilen står
+  - alias: Steg 15 – Påminnelse med alle feil som står
     if:
       - condition: template
         value_template: "{{ send_reminder }}"
     then:
-      - alias: Steg 10-A – Husk at det er varslet
-        action: input_datetime.set_datetime
-        target:
-          entity_id: "{{ io_fault_notified }}"
-        data:
-          datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
-      - alias: Steg 10-B – Send påminnelse
+      - alias: Steg 15-A – Melding
+        variables:
+          standing_count: "{{ (new_faults + old_faults) | count }}"
+          reminder_paragraphs: >-
+            {% set ns = namespace(p=[]) %}
+            {% set f = new_faults + old_faults %}
+            {% if (f | count) == 1 %}{% set ns.p = ns.p + ['Feilen på ' ~ f[0].navn ~ ' står fortsatt: ' ~ f[0].tekst ~ '.'] %}
+            {% elif (f | count) > 1 %}{% set ns.p = ns.p + [(f | count) ~ ' feil står fortsatt:\n' ~ ((lines_new + lines_old) | join('\n'))] %}{% endif %}
+            {% if names_all_manual != '' %}{% set ns.p = ns.p + ['I manuell (roboten er slått av): ' ~ names_all_manual ~ '.'] %}{% endif %}
+            {{ ns.p + [reminder_line] }}
+          reminder_title: "{{ '🔔 ' ~ notify_prefix ~ (' - Fellesfeil (påminnelse)' if (standing_count | int(0)) > 0 else ' - I manuell (påminnelse)') }}"
+      - alias: Steg 15-B – Send
         if:
           - condition: template
             value_template: "{{ can_notify }}"
         then:
           - action: script.varsel_pushover_send_melding_webhome
             data:
-              title: "🔔 {{ notify_prefix }} - Fellesfeil (påminnelse)"
-              message: |-
-                {{ reason_text if reason_text != '' else 'Fellesfeil er aktiv.' }}
-                Feilen har stått siden {{ fault_since }}.{{ (' Overvåking AV for: ' ~ (robots_off | join(', ')) ~ '.') if (robots_off | count) > 0 else '' }}{{ (' Andre feil: ' ~ (others_on | join(', ')) ~ '.') if ((others_on | count) > 0 and reason_text == '') else '' }}
-                Varselet gjentas etter {{ io_feilvarsel_timer | int }} timer hvis feilen står.
+              title: "{{ reminder_title }}"
+              message: "{{ reminder_paragraphs | join('\n\n') }}"
               destination: "{{ pushover_destination }}"
               priority: "{{ pushover_priority | int(1) }}"
-              ttl_hours: "{{ io_feilvarsel_timer | int(24) }}"
+              ttl_hours: "{{ alert_ttl_hours }}"
 
-  - alias: Steg 11 – Tilbake i normal drift (bare hvis det er varslet om feilen)
+  - alias: Steg 16 – Husk når det sist ble varslet om feil
     if:
       - condition: template
-        value_template: "{{ send_ok }}"
+        value_template: "{{ (send_new or send_reminder) and can_notify }}"
     then:
-      - alias: Steg 11-A – Send «Tilbake i normal drift» (valgfri)
-        if:
-          - condition: template
-            value_template: "{{ io_varsel_ved_ok and can_notify }}"
-        then:
-          - action: script.varsel_pushover_send_melding_webhome
-            data:
-              title: "✅ {{ notify_prefix }} - Tilbake i normal drift"
-              message: "Feilen er borte. Det er ingen feil på {{ notify_prefix | lower }} nå."
-              destination: "{{ pushover_destination }}"
-              priority: "{{ pushover_priority | int(1) }}"
-              ttl_hours: "{{ io_feilvarsel_timer | int(24) }}"
-      - alias: Steg 11-B – Nullstill «feil sist varslet»
-        action: input_datetime.set_datetime
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: "{{ io_fault_notified }}"
+        data:
+          datetime: "{{ now().strftime('%Y-%m-%d %H:%M:%S') }}"
+
+  - alias: Steg 17 – OK igjen, eller tilbake i normal drift når alt er i orden
+    if:
+      - condition: template
+        value_template: "{{ send_ok and can_notify }}"
+    then:
+      - alias: Steg 17-A – Tittel og melding
+        variables:
+          ok_verb: "{{ 'er i automatikk igjen' if (cleared | rejectattr('var_manuell') | list | count) == 0 else 'er i orden igjen' }}"
+          ok_title: >-
+            {% if all_ok %}✅ {{ notify_prefix }} - Tilbake i normal drift
+            {% elif (cleared | count) == 1 %}✅ {{ notify_prefix }} OK igjen - {{ names_cleared }}
+            {% else %}✅ {{ notify_prefix }} OK igjen - {{ cleared | count }} kurser{% endif %}
+          ok_message: >-
+            {% if all_ok %}
+              {{ names_cleared }} {{ ok_verb }}. Det er ingen feil på {{ notify_prefix | lower }} nå.
+            {% else %}
+              {{ names_cleared ~ ' ' ~ ok_verb ~ '.'
+                 ~ (('\n\nFortsatt feil: ' ~ names_still ~ '.') if names_still != '' else '')
+                 ~ (('\n\nI manuell: ' ~ names_all_manual ~ '.') if names_all_manual != '' else '') }}
+            {% endif %}
+      - alias: Steg 17-B – Send
+        action: script.varsel_pushover_send_melding_webhome
+        data:
+          title: "{{ ok_title | trim }}"
+          message: "{{ ok_message | trim }}"
+          destination: "{{ pushover_destination }}"
+          priority: "{{ (pushover_priority | int(1)) if all_ok else 0 }}"
+          ttl_hours: 24
+
+  - alias: Steg 18 – Alt er i orden – nullstill «Feil sist varslet»
+    if:
+      - condition: template
+        value_template: "{{ all_ok and was_notified }}"
+    then:
+      - action: input_datetime.set_datetime
         target:
           entity_id: "{{ io_fault_notified }}"
         data:
           datetime: "2000-01-01 00:00:00"
 
-  - alias: Steg 12 – Varsling ved manuell kjøring (valgfri)
+  # Lagres etter at varselet er sendt, så en feil ved sending ikke gjør at varselet uteblir.
+  # Koder for kurser med ukjent status beholdes.
+  - alias: Steg 19 – Husk hvilke feil det er varslet om
+    variables:
+      memory_after: >-
+        {% set keep_h = unknown_before | map(attribute='id') | map('md5') | map('truncate', 4, True, '', 0) | list %}
+        {% set ns = namespace(c=codes_now) %}
+        {% for c in codes_before if c[1:5] in keep_h %}{% set ns.c = ns.c + [c] %}{% endfor %}
+        {{ ('k' ~ (ns.c | unique | join('') | replace('#', '')))[:253] }}
+
+  - alias: Steg 19-B – Lagre hvis det er endret
+    if:
+      - condition: template
+        value_template: "{{ memory_after != memory_raw }}"
+    then:
+      - action: input_text.set_value
+        target:
+          entity_id: "{{ io_fault_memory }}"
+        data:
+          value: "{{ memory_after }}"
+
+  - alias: Steg 20 – Varsling ved manuell kjøring (valgfri)
     if:
       - condition: template
         value_template: "{{ is_manual_run and io_varsel_ved_manuell_kjoring and can_notify }}"
     then:
       - action: script.varsel_pushover_send_melding_webhome
         data:
-          title: "🔔 {{ notify_prefix }} - Fellesfeil varsel (manuell kjøring)"
+          title: "🔔 {{ notify_prefix }} - Fellesvarsel (manuell kjøring)"
           message: |-
-            Fellesfeil: {{ ('PÅ siden ' ~ fault_since) if fault_on else 'AV' }}
-            {{ ('Årsak: ' ~ reason_text) if reason_text != '' else 'Ingen feil.' }}
-            Roboter: {{ robot_list | count }}, AV: {{ (robots_off | join(', ')) if (robots_off | count) > 0 else 'ingen' }}
-            Andre feil PÅ: {{ (others_on | join(', ')) if (others_on | count) > 0 else 'ingen' }}
-            Varslet om feilen: {{ 'ja' if notified else 'nei' }}
+            Kurser: {{ text_list | count }}, feil: {{ circuit_table | selectattr('status', 'eq', 'feil') | list | count }}, i manuell: {{ names_all_manual if names_all_manual != '' else 'ingen' }}
+            {{ ((lines_new + lines_old) | join('\n')) if (lines_new + lines_old) | count > 0 else 'Ingen feil nå.' }}
+            Forrige varsel om feil: {{ ((notified_ts | float(0)) | timestamp_custom('%d.%m. kl. %H:%M')) if was_notified else 'ingen' }}
           destination: "{{ pushover_destination }}"
           priority: 0
-          ttl_hours: "{{ io_feilvarsel_timer | int(24) }}"
+          ttl_hours: 24

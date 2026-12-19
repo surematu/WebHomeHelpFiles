@@ -16,7 +16,7 @@ Styrer én utgang (f.eks. en kontaktor for varmekabel) ut fra «Snøsmelt behov�
 
 Skru av automasjonen for den ene kontaktoren. Da røres ikke utgangen, og den kan styres for hånd. De andre kontaktorene går som normalt.
 
-Dette er ment for kortvarig feilsøking. Er feilsensorene fra [packages/snosmelt_fellesfeil_eksempel.yaml](./packages/snosmelt_fellesfeil_eksempel.yaml) i bruk, gir en avslått automasjon feil på kontaktoren etter 1 minutt, fellesfeil og Pushover hver 24. time til den er slått på igjen.
+Dette er ment for kortvarig feilsøking. Er feilsensorene fra [packages/snosmelt_fellesfeil_eksempel.yaml](./packages/snosmelt_fellesfeil_eksempel.yaml) i bruk, gir en avslått automasjon fellesfeil etter 1 minutt («I manuell»). Fellesroboten varsler da, og minner om det annenhver dag til den er slått på igjen. (Denne blueprinten er utgått. Bruk «Kontaktor - Styring og overvåking».)
 
 ### 2.3 Varsel om feil
 

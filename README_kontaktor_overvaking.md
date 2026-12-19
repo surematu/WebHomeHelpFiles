@@ -55,7 +55,7 @@ En input_boolean som slås PÅ ved feil og AV når kontaktoren er bekreftet OK i
 Kontaktoren overvåkes ikke, og det sendes ingen varsler for den. Bruk tavlestatus-eksemplet i 10.2, så vises en avslått automasjon som feil i dashbordet, og bruk «Kontaktor - Fellesfeil varsel» ([README_kontaktor_fellesfeil.md](./README_kontaktor_fellesfeil.md)), så varsles det med en gang.
 
 **Hvordan unngår jeg dobbeltvarsling med en overordnet robot?**
-Roboten per kontaktor varsler hva som er feil og når den er OK igjen. «Kontaktor - Fellesfeil varsel» varsler bare det kontaktorene ikke kan (en robot som er AV), en samlet påminnelse hver 24. time, og «Tilbake i normal drift» bare hvis den selv har varslet. Slå av «Påminnelse på faste ukedager» i robotene per kontaktor når den brukes.
+Denne blueprinten er utgått, og kan ikke kobles til dagens overordnede robot («Kontaktor - Fellesfeil varsel» 2026.12.01 eller nyere). Bytt til «Kontaktor - Styring og overvåking». Da finner robotene feilene, og den overordnede roboten sender alle varslene.
 
 **Hva skjer ved omstart av Home Assistant, eller når automasjonen skrus på?**
 Tidtakerne for forsinkelsene starter på nytt. En oppstartsjekk ser etter feil som allerede står (ikke på, spole, henger inne og vern). Står feilen fortsatt etter forsinkelsen, registreres den og varsles. Står feil-hjelperen allerede PÅ, varsles det ikke på nytt. «Ingen last» og «Ikke full last» har lange forsinkelser og sjekkes ikke ved oppstart; de fanges når avviket oppstår på nytt, og feil-hjelperen beholder tilstanden gjennom omstart.

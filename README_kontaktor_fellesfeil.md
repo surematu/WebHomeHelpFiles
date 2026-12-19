@@ -1,67 +1,60 @@
-# Kontaktor – Fellesfeil varsel (overordnet robot)
+# Kontaktor – Fellesfeil varsel (fellesrobot)
 
 ## 1. Formål
 
-Overordnet robot for en gruppe kontaktorer som overvåkes med «Kontaktor - Styring og overvåking» (én robot per kontaktor). Den sender Pushover for anlegget som helhet: straks når en robot for en kontaktor er skrudd av, en samlet påminnelse så lenge fellesfeilen står, og «Tilbake i normal drift» når feilen er borte. Den gjentar ikke det robotene per kontaktor allerede har varslet, slik at det ikke blir dobbeltvarsling.
+Fellesrobot som varsler for ett anlegg, f.eks. snøsmelting eller tappevann. Den brukes sammen med «Kontaktor - Styring og overvåking», som er én robot per kurs (kontaktor). Robotene per kurs finner feilene. Fellesroboten sender alle varslene: ny feil med en gang, én samlet påminnelse annenhver dag, og når det er i orden igjen.
 
-Valgfritt kan den også varsle **andre feil** på anlegget enn kontaktorene, f.eks. kaldt varmtvann eller varmepumpe som ikke leverer varme. Feilen avgjøres av en binary_sensor (gjerne en mal-hjelper med forsinkelse). Roboten varsler straks den slår inn, sender «OK igjen» når den er borte, og tar den med i påminnelsen. Det trengs ingen egen automasjon for varslingen.
+Den kan brukes med én kurs eller mange, og er lik for alle anlegg. Lag én per anlegg: én for snøsmelting og én for tappevann.
+
+Valgfritt kan den også varsle **andre feil** på anlegget enn kursene, f.eks. kaldt varmtvann, varmepumpe som ikke leverer varme, eller at styringen av snøsmeltingen er av.
 
 ## 2. Eksempler på bruk
 
-### 2.1 Elkolbe får feil og blir rettet samme dag
+### 2.1 En kurs får feil (påminnelse annenhver dag)
 
-1. Roboten for XK3 sender «🔔 Tappevann feil - VVB XK3 …» med hva som er feil.
-2. Fellesfeilen slår inn. Fellesfeil-roboten sender **ingenting** (XK3 har allerede varslet).
-3. Feilen rettes. Roboten for XK3 sender «✅ Tappevann OK igjen - VVB XK3 …».
-4. Fellesfeil-roboten sender ingenting, fordi den ikke har varslet om feilen.
+| Når | Varsel | Synlig til |
+|---|---|---|
+| 1. januar kl. 10 | Ny feil, med en gang | 3. januar kl. 09:00 |
+| 3. januar kl. 09 | Påminnelse | 5. januar kl. 09:00 |
+| 5. januar kl. 09 | Påminnelse | 7. januar kl. 09:00 |
 
-### 2.2 Feilen står over tid
+Hvert varsel er synlig til det neste kommer. Kommer feilen kl. 13, blir første påminnelse likevel 3. januar kl. 09:00.
 
-1. Som over: roboten for kontaktoren varsler først.
-2. Etter 24 timer sender fellesfeil-roboten «🔔 Tappevann - Fellesfeil (påminnelse)» med årsaken (f.eks. «RS60-62: feil på XK3, XK4.»). Påminnelsen gjentas hver 24. time.
-3. Når alt er OK: «✅ Tappevann - Tilbake i normal drift» (i tillegg til «OK igjen» fra kontaktoren).
+### 2.2 Ny feil mens en annen står
 
-### 2.3 En robot skrus av (kontaktoren i manuell)
+XK3 har stått i feil lenge. Så får XK7 feil. Varselet kommer med en gang, med den nye feilen først og XK3 under «Fra før». Neste påminnelse regnes fra dette varselet.
 
-Roboten for en kontaktor skrus av. Kontaktoren overvåkes ikke og kan ikke varsle selv. Etter 1 minutt sender fellesfeil-roboten «🔔 Tappevann - Fellesfeil: Overvåkingen er skrudd AV for: …». Når roboten skrus på igjen og fellesfeilen er borte, kommer «Tilbake i normal drift».
+### 2.3 En hel tavle mister kontakten
 
-### 2.4 Varmtvannet blir kaldt (andre feil)
+Seks releer mister kontakten omtrent samtidig. Roboten venter 60 sekunder og sender ett varsel: «6 nye feil:» med én linje per kurs.
 
-1. «Tappevann - RS50-54 Varmtvann» går PÅ når temperaturen ut av berederen har vært under 50 °C i 30 minutter (forsinkelsen ligger i sensoren). Tavla går til Problem og fellesfeilen slår inn.
-2. Etter 1 minutt sender roboten «🔔 Tappevann feil - RS50-54 Varmtvann» med årsaken (f.eks. «RS50-54: kaldt varmtvann (44 °C ut).»).
-3. Står feilen, kommer den med i den samlede påminnelsen etter 24 timer.
-4. Når den er borte: «✅ Tappevann OK igjen - RS50-54 Varmtvann». Er det sendt påminnelse og alt er OK, kommer også «Tilbake i normal drift».
+### 2.4 En robot skrus av (kursen i manuell)
+
+Roboten for K1 skrus av. Etter 1 minutt kommer «🔔 Snøsmelt - I manuell». Når den skrus på igjen, kommer «K1 er i automatikk igjen».
 
 ## 3. FAQ – Ofte stilte spørsmål
 
-**Hvorfor sender den ikke varsel med en gang ved alle feil?**
-Robotene per kontaktor varsler selv, med mer presis tekst. Fellesfeil-roboten varsler straks bare det de ikke kan varsle om (en robot som er AV), og ellers med en samlet påminnelse.
+**Varsler robotene per kurs også?**
+Nei, ikke når de er koblet til fellesroboten. De finner feilen og skriver den i feilteksten. Er fellesroboten slått av, varsler de selv som reserve.
 
-**Får jeg fortsatt påminnelse per kontaktor?**
-Slå av «Påminnelse på faste ukedager» i robotene per kontaktor når denne brukes. Da kommer én samlet påminnelse i stedet for én per kontaktor.
+**Får jeg nytt varsel hver gang en måleverdi endrer seg?**
+Nei. Bare når det kommer en ny type feil på en kurs. Tallene står i parentes, og roboten ser på teksten foran.
 
-**Hva skjer hvis fellesfeil-roboten selv er skrudd av?**
-Da sendes ingen fellesfeil-varsler. Robotene per kontaktor varsler fortsatt. Ta gjerne med «hovedroboten er AV» i fellesfeilen (se 10.2), så det vises som feil i dashbordet.
+**Kommer alle varslene på nytt etter en omstart?**
+Nei. Roboten husker hva den har varslet om.
 
-**Når kommer påminnelsen?**
-Når det har gått valgt antall timer (standard 24) siden fellesfeilen kom, eller siden forrige varsel fra denne roboten. Etter omstart av Home Assistant regnes tiden fra omstarten.
+**Hvorfor forsvinner ikke «mangler last» når snøsmeltingen stopper?**
+En varmekabel som ikke trekker strøm, er like ødelagt når den er slått av. Feilen står til kursen har vært på og lasten er målt i orden.
 
-**Trenger jeg en egen automasjon for andre feil (f.eks. varmtvann)?**
-Nei. Legg sensoren i «Andre feil». Selve feilen (grense og hvor lenge den må stå) avgjøres i sensoren. Roboten varsler, minner på og sender «OK igjen».
-
-**Hvorfor kommer ikke påminnelsen for en annen feil?**
-Påminnelsen følger fellesfeilen. Den andre feilen må gi «Problem» på tavla (se eksempelfila), ellers står ikke fellesfeilen.
-
-**Får jeg varsel når temperaturen er lav, men ikke har vært det lenge nok?**
-Nei. Tavla viser da «Under sjekk» (gul) på dashbordet og hjemsiden, men det er ikke fellesfeil og sendes ingen varsler. Varselet kommer når forsinkelsen i sensoren har gått.
+**Hvorfor én for snø og én for vann?**
+Da sier tittelen hva det gjelder, «Tilbake i normal drift» gjelder bare det ene, og de kan ha ulike mottakere. Med samme klokkeslett kommer påminnelsene likevel samtidig.
 
 ## 4. Hva slags info trengs
 
-- Fellesfeil (binary_sensor), f.eks. «Tappevann - Fellesfeil».
-- Valgfritt: fellesfeil-årsak (sensor med kort tekst), f.eks. «Tappevann - Fellesfeil årsak».
-- Robotene per kontaktor (automasjonene fra «Kontaktor - Styring og overvåking»).
-- Valgfritt: andre feil (binary_sensor), f.eks. «Tappevann - RS50-54 Varmtvann» og «Tappevann - RS50-54 Varmepumpe».
-- Hjelperen «<Anlegg> - Feil sist varslet» (input_datetime med dato og tid).
+- En feiltekst-hjelper per kurs, som roboten for kursen skriver i.
+- Robotene per kurs.
+- To hjelpere for anlegget: «Feil sist varslet» og «Varslede feil».
+- Valgfritt: sensorer for andre feil.
 - Scriptet `script.varsel_pushover_send_melding_webhome`.
 
 ## 5. Innstillinger
@@ -70,11 +63,11 @@ Nei. Tavla viser da «Under sjekk» (gul) på dashbordet og hjemsiden, men det e
 
 | Innstilling | Standard | Forklaring |
 |---|---:|---|
-| Fellesfeil | – | binary_sensor som er PÅ når anlegget har feil |
-| Fellesfeil årsak (valgfri) | tom | Sensor med kort tekst om hva som er feil. Brukes i varselteksten |
-| Roboter per kontaktor | tom | Robotene fra «Kontaktor - Styring og overvåking». Er én AV, varsles det med en gang |
-| Andre feil (valgfri) | tom | binary_sensor-er for andre feil enn kontaktorene. Varsles når én er PÅ i 1 minutt, «OK igjen» når den er AV. Forsinkelsen legges i sensoren |
-| Feil sist varslet | – | input_datetime (dato og tid). 2000-01-01 00:00 = ikke varslet |
+| Feiltekst per kurs | – | Feiltekst-hjelperen til hver kurs. Én eller flere. «OK» betyr ingen feil |
+| Roboter per kurs | tom | Robotene fra «Kontaktor - Styring og overvåking». Er én av, meldes kursen som «i manuell» |
+| Andre feil (valgfri) | tom | Feilsensorer for annet enn kursene. Varsles når én er PÅ i 1 minutt. Forsinkelsen legges i sensoren |
+| Feil sist varslet | – | Dato og tid. Brukes til å regne ut neste påminnelse. 2000-01-01 00:00 = ikke varslet |
+| Varslede feil | – | Tekst-hjelper, maks 255 tegn. Husker hva det er varslet om. Skal ikke endres for hånd |
 | Anlegg i varseltittel | Kontaktor | F.eks. «Tappevann» gir «🔔 Tappevann - Fellesfeil» |
 
 **Varsling (Valgfri)**
@@ -82,146 +75,190 @@ Nei. Tavla viser da «Under sjekk» (gul) på dashbordet og hjemsiden, men det e
 | Innstilling | Standard | Forklaring |
 |---|---:|---|
 | Pushover destination (valgfri) | pushover | Trengs normalt ikke å justeres. Ved flere ulike grupper kan denne justeres slik at den blir sendt ulikt. |
-| Pushover priority | 1 | −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd), 1 (Høy prioritet, rødt varsel, omgår stilleperiode), 2 (nødvarsel som gjentas til det bekreftes). Brukes for fellesfeil, påminnelse og «Tilbake i normal drift» |
-| Levetid varsel og gjentakelse (timer) | 24 | Hvor lenge skal varslet være synlig før det forsvinner? Påminnelsen sendes også så ofte |
-| Send varsel når feilen er borte | true | «Tilbake i normal drift», bare hvis denne roboten har varslet om feilen. Også «OK igjen» for andre feil |
+| Pushover priority | 1 | −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd), 1 (Høy prioritet, rødt varsel, omgår stilleperiode), 2 (nødvarsel som gjentas til det bekreftes). Gjelder ny feil, påminnelse og «Tilbake i normal drift». «OK igjen» for én kurs og «ikke nådd full last» sendes med 0 |
+| Påminnelse – hvor ofte (dager) | 2 | Påminnelsen kommer så mange dager etter forrige varsel |
+| Påminnelse – klokkeslett | 09:00 | Bruk det samme for alle anlegg, så de kommer samtidig |
+| Send varsel når en robot er slått av (manuell) | true | Er den av, står kursen bare i påminnelsen |
+| Send varsel når feilen er borte | true | «OK igjen» og «Tilbake i normal drift» |
 | Send varsel ved manuell kjøring | true | Sett til true for å sende varsel når automasjonen kjøres manuelt. Sett til false for å ikke sende varsel ved manuell kjøring. |
 
-> Levetid sendes til scriptet i timer. Scriptet regner om til sekunder, som er det Pushover bruker.
+> Levetiden settes ikke. Den regnes ut, så varselet er synlig til neste påminnelse kommer.
 
 ## 6. Funksjonsbeskrivelse
 
 | Når | Trigger | Hva skjer |
 |---|---|---|
-| En robot for en kontaktor har vært AV i 1 minutt | `robot_off` | Varsel med en gang med hvilke roboter som er AV |
-| Fellesfeil har vært PÅ i 1 minutt | `common_fault` | Varsel bare hvis en robot er AV og det ikke er varslet fra før. Ellers ingenting (kontaktorens robot varsler) |
-| En av «Andre feil» har vært PÅ i 1 minutt (ikke rett fra «unavailable») | `other_fault` | Varsel med en gang: navnet på feilen og årsaken |
-| En av «Andre feil» har vært AV i 1 minutt | `other_fault_cleared` | «OK igjen» for feilen. Står det fortsatt feil, står de i meldingen |
-| Fellesfeilen har stått i «gjentakelse» timer siden den kom eller forrige varsel | `reminder_due` | Samlet påminnelse med årsak og hvor lenge feilen har stått |
-| Fellesfeil har vært AV i 1 minutt | `common_fault_cleared` | «Tilbake i normal drift», bare hvis det er varslet om feilen. «Feil sist varslet» nullstilles |
-| Home Assistant starter / automasjonen skrus på | `ha_start`, `automation_enabled` | Som `common_fault` når fellesfeilen står, og som `common_fault_cleared` når den er borte |
+| Feilteksten for en kurs endres | `fault_text` | Venter 60 sekunder, og varsler om alle nye feil samlet |
+| En robot er av i 1 minutt | `robot_off` | «I manuell» |
+| En robot er på igjen i 1 minutt | `robot_on` | «I automatikk igjen» hvis kursen er i orden |
+| En av «Andre feil» er PÅ eller AV i 1 minutt | `other_fault` | Ny feil, eller «OK igjen» |
+| Klokka er 09:00 | `reminder` | Påminnelse hvis det har gått nok dager siden forrige varsel |
+| Home Assistant starter | `ha_start` | Venter 3 minutter og sammenligner |
+| Automasjonen skrus på | `automation_enabled` | Sammenligner med en gang |
 
-Hver gang det sendes robot AV-varsel eller påminnelse, settes «Feil sist varslet» til nå (ikke ved varsel for andre feil, på samme måte som robotene per kontaktor). Det er det som gjør at påminnelsen kommer på riktig tid, og at «Tilbake i normal drift» bare sendes når det er varslet om feilen.
+Ved hver kjøring lages en tabell over alle kursene. Den sammenlignes med det som er varslet før. Det som er nytt, varsles. Det som er borte, meldes som i orden.
+
+Påminnelsen kommer når datoen er minst så mange dager etter forrige varsel som valgt. Var Home Assistant nede kl. 09:00, sendes den ved neste kjøring etterpå.
 
 ## 7. Resultat
 
 | Entitet | Hva skrives |
 |---|---|
-| Feil sist varslet | Tidspunkt for siste varsel, eller 2000-01-01 00:00 når feilen er borte |
+| Feil sist varslet | Tidspunkt for siste varsel om feil, eller 2000-01-01 00:00 når alt er i orden |
+| Varslede feil | Korte koder for feilene det er varslet om. Bare «k» når alt er i orden |
 
 ## 8. Varsling
 
-**Robot AV:**
+**Ny feil:** `🔔 Snøsmelt - Fellesfeil`
 
-- **Tittel:** `🔔 <anlegg> - Fellesfeil`
-- **Melding:** `Overvåkingen er skrudd AV for: VVB XK2 (+RS52=434.002-XO01.2) - Robot. Kontaktoren overvåkes ikke før roboten er PÅ igjen. Status: RS50-54: robot AV for XK2. Varselet gjentas etter 24 timer hvis feilen står.`
+```
+Ny feil på Snø Q5-6 (RS52): Mangler last (0,1 kW, normalt 2,6 kW).
 
-**Andre feil:**
+Fra før:
+- Snø K1 (RS60): Ingen kontakt med reléet
 
-- **Tittel:** `🔔 <anlegg> feil - <navn på feilen>`, f.eks. `🔔 Tappevann feil - RS50-54 Varmepumpe`. «<Anlegg> - » foran navnet på sensoren tas bort.
-- **Melding:** `RS50-54 Varmepumpe har feil siden 20.11. kl. 21:48. Status: RS50-54: varmepumpa leverer ikke varme (tur VP 25 °C, sirkulasjon 25 °C). Påminnelse etter 24 timer hvis feilen står.`
+Neste påminnelse: søndag 3.1. kl. 09:00 hvis feilen står.
+```
 
-**Andre feil OK igjen:**
+Flere samtidig: `3 nye feil:` med én linje per kurs.
 
-- **Tittel:** `✅ <anlegg> OK igjen - <navn på feilen>`
-- **Melding:** `RS50-54 Varmepumpe er OK igjen.` Står det fortsatt feil: `Fortsatt feil: …`
+**I manuell:** `🔔 Snøsmelt - I manuell`
 
-**Påminnelse:**
+```
+Snø K1 (RS60) er i manuell. Roboten er slått av, så kursen styres og overvåkes ikke.
 
-- **Tittel:** `🔔 <anlegg> - Fellesfeil (påminnelse)`
-- **Melding:** `RS60-62: feil på XK3, XK4. Feilen har stått siden 20.11. kl. 08:11. Varselet gjentas etter 24 timer hvis feilen står.`
+Neste påminnelse: …
+```
 
-**Tilbake i normal drift:**
+**Påminnelse:** `🔔 Tappevann - Fellesfeil (påminnelse)`
 
-- **Tittel:** `✅ <anlegg> - Tilbake i normal drift`
-- **Melding:** `Feilen er borte. Det er ingen feil på <anlegg> nå.`
+```
+3 feil står fortsatt:
+- VVB XK3 (RS60): Er av, men skal være på
+- VVB XK4 (RS60): Er av, men skal være på
+- RS50-54 Varmepumpe: Leverer ikke varme (tur VP 19 °C, sirkulasjon 19 °C)
 
-**Manuell kjøring:**
+Neste påminnelse: …
+```
 
-- **Tittel:** `🔔 <anlegg> - Fellesfeil varsel (manuell kjøring)` med fellesfeil, årsak, roboter som er AV, andre feil som er PÅ og om det er varslet.
+**Én kurs i orden:** `✅ Tappevann OK igjen - VVB XK7 (RS60)`, med hva som fortsatt er feil.
+
+**Alt i orden:** `✅ Snøsmelt - Tilbake i normal drift`, med hvilken kurs som ble i orden.
+
+**Manuell kjøring:** `🔔 Snøsmelt - Fellesvarsel (manuell kjøring)` med status for alle kursene.
 
 ## 9. Annet
 
-- Navn på automasjonen: «<Anlegg> - Robot», f.eks. «Tappevann - Robot».
-- Varslene per kontaktor kommer fra robotene per kontaktor (se [README_kontaktor_styring_overvaking.md](./README_kontaktor_styring_overvaking.md), avsnitt 8).
-- Samme oppsett som for snøsmelt: «Snøsmelt - Hent data» sender fellesfeil og robotene per kontaktor sender detaljene.
+- Navn på automasjonen: «<Anlegg> - Robot», f.eks. «Snøsmelt - Robot» og «Tappevann - Robot».
+- Navnet i varselet er navnet på feiltekst-hjelperen uten «Feiltekst». «(+RS60=433.001-XO01.1)» forkortes til «(RS60)».
+- På dashbordet vises feilteksten i en rød boks under kursen, og «I manuell» i en gul boks. Se eksempel-dashbordene.
+- For snøsmelting: slå av «Send varsel ved feil» i «Snøsmelt - Hent data». Ellers varsles det dobbelt.
 
 ## 10. Avansert
 
 ### 10.1 Forutsettninger
 
 - Home Assistant 2025.11.0 eller nyere.
-- «Kontaktor - Styring og overvåking» satt opp med feil-hjelper per kontaktor.
-- Fellesfeil og årsak, f.eks. fra [packages/kontaktor_overvaking_status_eksempel.yaml](./packages/kontaktor_overvaking_status_eksempel.yaml).
-- `input_datetime.<anlegg>_feil_sist_varslet` med dato og tid. Sett den til 2000-01-01 00:00 når den er laget.
-- `script.varsel_pushover_send_melding_webhome`.
+- «Kontaktor - Styring og overvåking» 2026.12.04 eller nyere.
+- Per kurs: `input_text.<bryter-ID uten switch.>_feiltekst`, maks 255 tegn, navn `<navn i varsel> Feiltekst`.
+- Per anlegg: `input_datetime.<anlegg>_feil_sist_varslet` (dato og tid) og `input_text.<anlegg>_varslede_feil` (maks 255 tegn).
+- Robotene må ha entitets-ID `automation.<bryter-ID uten switch.>_robot`. Da finner fellesroboten riktig navn når en robot er av.
+- `script.varsel_pushover_send_melding_webhome` 2026.08.01 eller nyere.
 
 ### 10.2 Eksempler
 
 ```yaml
-alias: Tappevann - Robot
+alias: Snøsmelt - Robot
 use_blueprint:
   path: surematu/kontaktor_fellesfeil.yaml
   input:
-    common_fault: binary_sensor.tappevann_fellesfeil
-    common_fault_reason: sensor.tappevann_fellesfeil_arsak
-    fault_notified: input_datetime.tappevann_feil_sist_varslet
-    notify_prefix: Tappevann
+    fault_texts:
+      - input_text.tavle_rs60_sno_k1_rs60_433_001_xo01_1_feiltekst
+      - input_text.tavle_rs60_sno_k2_rs60_433_001_xo01_2_feiltekst
+      # … én per kurs (kan være bare én)
     robots:
-      - automation.tavle_rs52_vvb_xk1_rs52_434_002_xo01_1_robot
-      - automation.tavle_rs52_vvb_xk2_rs52_434_002_xo01_2_robot
-      # … alle robotene per kontaktor
-    other_faults:                     # valgfri
-      - binary_sensor.tappevann_rs50_54_varmtvann_feil
-      - binary_sensor.tappevann_rs50_54_varmepumpe_feil
+      - automation.tavle_rs60_sno_k1_rs60_433_001_xo01_1_robot
+      - automation.tavle_rs60_sno_k2_rs60_433_001_xo01_2_robot
+    other_faults:                                   # valgfri
+      - binary_sensor.snosmelt_styring_feil
+    fault_notified: input_datetime.snosmelt_feil_sist_varslet
+    fault_memory: input_text.snosmelt_varslede_feil
+    notify_prefix: Snøsmelt
 ```
 
-Andre feil lages som mal-hjelpere (binary_sensor) med forsinkelse. Eksempel på varmtvann og varmepumpe, og hvordan de tas med i tavlestatus og årsak, ligger i [packages/kontaktor_overvaking_status_eksempel.yaml](./packages/kontaktor_overvaking_status_eksempel.yaml).
-
-Fellesfeilen står når en tavle har «Avvik» (gul) eller «Problem» (rød). «Under sjekk» (gul, lav temperatur som ikke har vart lenge nok) er ikke feil og gir ingen varsler. Ta med hovedroboten i fellesfeilen, så den vises som feil når den er AV:
+I hver robot per kurs:
 
 ```yaml
-state: >-
-  {{ ['sensor.tappevann_rs50_54_status', 'sensor.tappevann_rs60_62_status']
-     | select('is_state', ['Avvik', 'Problem']) | list | count > 0
-     or not is_state('automation.tappevann_robot', 'on') }}
+    fault_text: input_text.tavle_rs60_sno_k1_rs60_433_001_xo01_1_feiltekst
+    common_robot: automation.snosmelt_robot
 ```
+
+**Ny kurs:** lag feiltekst-hjelperen, sett de to linjene i roboten for kursen, og legg til hjelperen og roboten i listene over.
+
+**Innlegging uten at noen får varsel:** sett `pushover_destination: ""` i fellesroboten. Koble robotene, skru hver av dem av og på én gang, og vent til «Varslede feil» er fylt ut. Ta så bort `pushover_destination`. Feil som sto fra før, kommer da først i neste påminnelse.
+
+**Andre feil med forklaring:** lag en sensor som heter det samme som feilsensoren med «tekst» bak, f.eks. `binary_sensor.tappevann_rs50_54_varmepumpe_feil` → `sensor.tappevann_rs50_54_varmepumpe_feiltekst`. Mangler den, står det «Har feil». Eksempler ligger i [packages/kontaktor_overvaking_status_eksempel.yaml](./packages/kontaktor_overvaking_status_eksempel.yaml) og [packages/snosmelt_fellesfeil_eksempel.yaml](./packages/snosmelt_fellesfeil_eksempel.yaml).
 
 ### 10.3 Relevante automasjoner og script
 
 | Blueprint | Formål |
 |---|---|
-| `kontaktor_styring_overvaking.yaml` | Robot per kontaktor. Varsler hva som er feil på kontaktoren |
+| `kontaktor_styring_overvaking.yaml` | Robot per kurs. Styrer, måler, finner feilen og skriver feilteksten |
+| `snosmelt_hent_data.yaml` | Avgjør når snøsmeltingen skal gå. Varsler ikke om feil når fellesroboten brukes |
 | `scripts/varsel_pushover.yaml` | Sender Pushover-varslene |
-| `snosmelt_hent_data.yaml` | Tilsvarende fellesfeil-varsel for snøsmelt |
 
 ### 10.4 Beregnede verdier og variabler
 
 | Steg | Variabel | Beskrivelse |
 |---|---|---|
-| 2 | `trigger_id`, `trigger_text`, `trigger_robot`, `trigger_other` | Hvorfor den kjørte, hvilken robot som ble skrudd av, og hvilken annen feil som slo inn eller er borte |
-| 4 | `fault_on`, `fault_since`, `reason_text`, `robot_list`, `robots_off` | Fellesfeil, siden når, årsak og hvilke roboter som er AV |
-| 4 | `others_on`, `trigger_other_name`, `trigger_other_since` | Andre feil som er PÅ, og navn og tidspunkt for den som utløste kjøringen |
-| 5 | `notified_ts`, `notified`, `can_notify` | Om det er varslet om feilen |
-| 6 | `send_robot_alert`, `send_other_alert`, `send_other_ok`, `send_reminder`, `send_ok`, `decision_text` | Hva som sendes, og hele vurderingen i én setning |
+| 2 | `trigger_id`, `trigger_text`, `trigger_entity` | Hvorfor den kjørte |
+| 3 | `trigger_age_s`, `collect_s` | Hvor gammel endringen er, og hvor lenge kjøringen venter for å samle feil |
+| 5 | `circuit_table` | Én rad per kurs: navn, status (feil, manuell, ok, ukjent) og feiltekst |
+| 6 | `other_table` | Det samme for andre feil |
+| 7 | `fault_codes` | Kode per feil som står nå: 4 tegn for kursen og 2 for typen feil (`mm` = manuell) |
+| 8 | `codes_before`, `codes_now` | Det som er varslet, og det som står nå |
+| 9 | `rows_marked` | Tabellen med «ny», «star», «i orden igjen» eller «ukjent, sto fra før» på hver rad |
+| 11 | `days_since_notified`, `reminder_due`, `next_reminder_text`, `alert_ttl_hours` | Om det er tid for påminnelse, når den neste kommer, og levetiden på varselet |
+| 12 | `send_new`, `send_reminder`, `send_ok`, `all_ok`, `decision_text` | Hva som sendes, og hele vurderingen i én setning |
+| 19 | `memory_after` | Det som lagres i «Varslede feil» |
 
 ### 10.5 Feilhåndtering
 
 | Scenario | Håndtering |
 |---|---|
-| Fellesfeil hopper av og på i under 1 minutt | Ingen kjøring |
-| Årsak-sensoren mangler eller er utilgjengelig | Varselet sier «Fellesfeil er aktiv.» |
-| En robot i listen finnes ikke | Regnes som AV og vises med entitets-ID |
-| En av «Andre feil» lastes inn på nytt (PÅ → unavailable → PÅ) | Ikke nytt varsel |
-| En av «Andre feil» er ikke med i tavlestatus | Varsel og «OK igjen» kommer, men ingen påminnelse og ingen rød fellesfeil |
-| Omstart av Home Assistant | Påminnelsen regnes fra omstarten. Er feilen borte og det er varslet, sendes «Tilbake i normal drift» |
+| En hjelper eller robot er utilgjengelig et øyeblikk (omlasting) | Status «ukjent»: verken ny feil eller «OK igjen» |
+| En robot er utilgjengelig i over 1 minutt | Regnes som «i manuell» |
+| Mange feil på samme tid | Samles i ett varsel. Kjøringene som står i kø bak, finner ingenting nytt |
+| «Ingen kontakt med reléet» blir til «er av» | Samme type feil, ikke nytt varsel |
+| Lav spole i tillegg til manglende last | To typer feil på samme kurs. Den andre varsles også |
+| Pushover-scriptet feiler | Feilen lagres ikke som varslet, og prøves igjen ved neste kjøring |
+| Fellesroboten er av | Robotene per kurs varsler selv |
+| Over 42 feil samtidig | Det er ikke plass til flere i «Varslede feil». De som ikke får plass, kan bli varslet flere ganger |
 
 ### 10.6 Varsling og debug info
 
-Ingen egne debug-varsler. Se `decision_text` i steg 6 i sporloggen (steg 7–12 sender). Kjør automasjonen manuelt for å få status på Pushover.
+Ingen egne debug-varsler. Se `decision_text` i steg 12 og `rows_marked` i steg 9 i sporloggen. Kjør automasjonen manuelt for å få status på Pushover.
+
+Første avsnitt i meldingen handler bare om det som er nytt. Det er det korte oppsummeringer (SMS og app-varsel) bruker.
+
+### 10.7 Testet og ikke testet
+
+Testet 19.12.2026 i en egen Home Assistant (2026.10.4) med prøve-entiteter og framskutt klokke: regelen i 2.1, flere feil samtidig (opptil 15 kurser), ny feil mens andre står, to feil på samme kurs, robot av og på, omlasting av robotene, reserve når fellesroboten er av, én kurs med hovedmåler, innlegging med gammel feil, og at styringen kobler som før.
+
+I drift fra 19.12.2026 på to anlegg: ett med én snøsmeltkurs, og ett med 11 kurser for tappevann og 15 for snøsmelt. Ekte varsler er ikke sett i drift ennå.
+
+### 10.8 Endret fra 2026.12.00
+
+| Før | Nå |
+|---|---|
+| Robotene per kontaktor varslet om ny feil, fellesroboten bare om robot av og andre feil | Fellesroboten sender alt |
+| Påminnelse 24 timer etter forrige varsel | Annenhver dag kl. 09:00 |
+| `common_fault` og `common_fault_reason` | Utgått. Erstattet av `fault_texts` |
+| `feilvarsel_timer` | Utgått. Erstattet av `reminder_days` og `reminder_time` |
+| – | Ny påkrevd hjelper: `fault_memory` |
 
 ## 11. Dokumentasjon
 
 - Blueprint: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/kontaktor_fellesfeil.yaml
-- Robot per kontaktor: https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_styring_overvaking.md
-- Installasjon på nytt anlegg: https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_installasjon.md
+- Robot per kurs: https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_styring_overvaking.md
+- Installasjon på nytt anlegg: https://github.com/surematu/WebHomeHelpFiles/blob/main/README_kontaktor_installasjon.md (tappevann) og https://github.com/surematu/WebHomeHelpFiles/blob/main/README_snosmelt_installasjon.md (snøsmelting)

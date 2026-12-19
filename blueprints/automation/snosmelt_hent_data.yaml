@@ -43,7 +43,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_snosmelt_hent_data.md
 
-    Blueprint versjon: 2026.12.00
+    Blueprint versjon: 2026.12.01
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/snosmelt_hent_data.yaml
@@ -233,6 +233,8 @@ blueprint:
             når værvarselet mangler, og når automasjonen ikke har fullført en kjøring
             på over 2,5 timer (f.eks. etter en feil i en ny Home Assistant-versjon).
             Krever hjelperen input_datetime.snosmelt_feil_sist_varslet.
+            Slå av når anlegget har en fellesrobot («Kontaktor - Fellesfeil varsel»),
+            som da varsler om alt dette. Ellers varsles det dobbelt.
           default: true
           selector:
             boolean:
@@ -1025,9 +1027,12 @@ actions:
       - action: script.varsel_pushover_send_melding_webhome
         data:
           title: "🔔 Snøsmelt - Fellesfeil"
+          # Bare feilen. Driftsstatus (PÅ/AV og årsak) er ikke med: den hører ikke til feilen
+          # og kan leses som en følge av den. Feilen står alene i første avsnitt, som er det
+          # korte oppsummeringer (SMS og app-varsel) bruker.
           message: |-
             {{ fault_lines | join('\n') }}
-            Snøsmeltingen er {{ 'PÅ' if demand else 'AV' }}. {{ reason_combined | trim }}
+
             Varselet gjentas etter {{ io_feilvarsel_timer | int }} timer hvis feilen står.
           destination: "{{ pushover_destination }}"
           priority: "{{ io_feilvarsel_priority | int(1) }}"
