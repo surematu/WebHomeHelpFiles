@@ -43,7 +43,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_snosmelt_hent_data.md
 
-    Blueprint versjon: 2026.12.00
+    Blueprint versjon: 2026.12.01
 
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/snosmelt_hent_data.yaml
@@ -1025,9 +1025,13 @@ actions:
       - action: script.varsel_pushover_send_melding_webhome
         data:
           title: "🔔 Snøsmelt - Fellesfeil"
+          # Feilen står alene i første avsnitt, som er det korte oppsummeringer (SMS og
+          # app-varsel) bruker. Driftsstatusen står i avsnitt to, så den ikke leses som
+          # en følge av feilen.
           message: |-
             {{ fault_lines | join('\n') }}
-            Snøsmeltingen er {{ 'PÅ' if demand else 'AV' }}. {{ reason_combined | trim }}
+
+            Driftsstatus nå: {{ 'PÅ' if demand else 'AV' }}. {{ reason_combined | trim }}
             Varselet gjentas etter {{ io_feilvarsel_timer | int }} timer hvis feilen står.
           destination: "{{ pushover_destination }}"
           priority: "{{ io_feilvarsel_priority | int(1) }}"
