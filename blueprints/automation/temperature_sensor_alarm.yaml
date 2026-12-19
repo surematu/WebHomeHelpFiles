@@ -1,13 +1,16 @@
 blueprint:
   name: Temperature Sensor Alarm (WebHome Automation)
   description: >
-    Sends a notification if a temperature sensor:
-      - goes above limit 1 for 15 minutes
-      - goes above limit 2 for 60 minutes
-      - goes 'unknown' for 15 minutes
+    Sender varsel når en temperatursensor:
+      - er over grense 1 i 15 minutter
+      - er over grense 2 i 60 minutter
+      - er «ukjent» i 15 minutter
 
-    Blueprint versjon: 2026.08.01
-    2026.07.01
+    Påminnelse (valgfri): onsdager kl. 09:00, samme regel som for snøsmelt, tappevann, utelys og enheter.
+    Sendes bare når feilen fortsatt står og har stått i 72 timer eller mer. Krever en dato og klokke-hjelper
+    (input_datetime) som «Feil siden». Uten den varsles det én gang, som før.
+
+    Blueprint versjon: 2026.12.00
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/temperature_sensor_alarm.yaml
   author: WebHome
@@ -50,7 +53,9 @@ blueprint:
 
     pushover_ttl_hours:
       name: Levetid varsel (timer)
-      description: Hvor lenge skal varslet være synlig før det forsvinner?
+      description: >
+        Hvor lenge skal varselet være synlig før det forsvinner? Er «Feil siden» valgt, brukes ikke dette:
+        da er varselet synlig til neste påminnelse kan komme.
       default: 168
       selector:
         number:
@@ -80,7 +85,61 @@ blueprint:
           step: 1
           unit_of_measurement: "°C"
 
-mode: restart
+    paaminnelse:
+      name: "Påminnelse (valgfri)"
+      description: "Minner om at temperaturen fortsatt er for høy, eller at sensoren fortsatt er borte."
+      icon: mdi:bell-ring-outline
+      collapsed: true
+      input:
+        fault_since:
+          name: Feil siden
+          description: >
+            Dato og klokke-hjelper (input_datetime med både dato og klokkeslett). Husker når feilen begynte.
+            Bruk én egen hjelper per sensor. Tom = ingen påminnelse.
+          default: []
+          selector:
+            entity:
+              multiple: false
+              filter:
+                - domain: input_datetime
+
+        reminder_weekdays:
+          name: Ukedag(er) for påminnelse
+          default:
+            - wed
+          selector:
+            select:
+              multiple: true
+              mode: list
+              options:
+                - { label: Mandag, value: mon }
+                - { label: Tirsdag, value: tue }
+                - { label: Onsdag, value: wed }
+                - { label: Torsdag, value: thu }
+                - { label: Fredag, value: fri }
+                - { label: Lørdag, value: sat }
+                - { label: Søndag, value: sun }
+
+        reminder_time:
+          name: Klokkeslett for påminnelse
+          default: "09:00:00"
+          selector:
+            time:
+
+        reminder_min_age_h:
+          name: Feilen må ha stått i (timer)
+          description: Nyere feil påminnes ikke, for de er nettopp varslet.
+          default: 72
+          selector:
+            number:
+              min: 0
+              max: 168
+              step: 1
+              unit_of_measurement: h
+              mode: box
+
+mode: queued
+max: 5
 
 triggers:
   - trigger: numeric_state
@@ -104,33 +163,159 @@ triggers:
       minutes: 15
     id: unknown
 
+  # Under begge grensene i 15 minutter: feilen er over, og «Feil siden» nullstilles
+  - trigger: numeric_state
+    entity_id: !input temp_sensor
+    below: !input alarm_1_threshold
+    for:
+      minutes: 15
+    id: ok
+
+  - trigger: numeric_state
+    entity_id: !input temp_sensor
+    below: !input alarm_2_threshold
+    for:
+      minutes: 15
+    id: ok
+
+  - trigger: time
+    at: !input reminder_time
+    weekday: !input reminder_weekdays
+    id: reminder
+
 actions:
-  - variables:
+  - alias: Steg 1 – Innstillinger
+    variables:
+      temp_sensor_id: !input temp_sensor
       custom_sensor_name: !input custom_sensor_name
       sensor_name: >
         {% if custom_sensor_name | trim != "" %}
           {{ custom_sensor_name }}
         {% else %}
-          {{ state_attr(trigger.entity_id, 'friendly_name') or trigger.entity_id }}
+          {{ state_attr(temp_sensor_id, 'friendly_name') or temp_sensor_id }}
         {% endif %}
       pushover_destination: !input pushover_destination
       pushover_priority: !input pushover_priority
       pushover_ttl_hours: !input pushover_ttl_hours
-      pushover_ttl_seconds: "{{ (pushover_ttl_hours | float(168)) * 3600 | int }}"
       alarm_1_threshold: !input alarm_1_threshold
       alarm_2_threshold: !input alarm_2_threshold
+      fault_since: !input fault_since
+      reminder_weekdays_io: !input reminder_weekdays
+      reminder_time_io: !input reminder_time
+      reminder_min_age_h: !input reminder_min_age_h
+      trigger_id: "{{ trigger.id if trigger is defined and trigger.id is defined else '' }}"
 
-  - action: script.varsel_pushover_send_melding_webhome
-    data:
-      title: "🧊 {{ sensor_name }} 🧊"
-      message: >
-        {% if trigger.id == 'alarm_1' %}
+  - alias: Steg 2 – Hva er temperaturen nå?
+    variables:
+      temp_now: "{{ states(temp_sensor_id) }}"
+      is_unknown: "{{ temp_now in ['unknown', 'unavailable'] }}"
+      over_1: "{{ is_number(temp_now) and (temp_now | float(0)) > (alarm_1_threshold | float(0)) }}"
+      over_2: "{{ is_number(temp_now) and (temp_now | float(0)) > (alarm_2_threshold | float(0)) }}"
+      fault_now: "{{ is_unknown or over_1 or over_2 }}"
+
+  # 2000-01-01 i hjelperen betyr «ingen feil»
+  - alias: Steg 3 – Hvor lenge har feilen stått?
+    variables:
+      memory_in_use: "{{ fault_since is string and fault_since != '' and states[fault_since] is not none }}"
+      since_ts: "{{ as_timestamp(states(fault_since), default=0) | float(0) if memory_in_use else 0 }}"
+      is_alarm: "{{ trigger_id in ['alarm_1', 'alarm_2', 'unknown'] }}"
+      has_since: "{{ (since_ts | float(0)) > 978307200 }}"
+      delay_min: "{{ 60 if trigger_id == 'alarm_2' else 15 }}"
+      fault_ts: "{{ since_ts | float(0) if has_since else (as_timestamp(now()) - (delay_min | int(0)) * 60) | round(0) }}"
+      age_h: "{{ ((as_timestamp(now()) - (fault_ts | float(0))) / 3600) | round(2) }}"
+
+  - alias: Steg 4 – Ikke lenger feil – nullstill «Feil siden»
+    if:
+      - condition: template
+        value_template: "{{ trigger_id == 'ok' or (trigger_id == 'reminder' and not fault_now) }}"
+    then:
+      - if:
+          - condition: template
+            value_template: "{{ memory_in_use and has_since and not fault_now }}"
+        then:
+          - action: input_datetime.set_datetime
+            target:
+              entity_id: "{{ fault_since }}"
+            data:
+              datetime: "2000-01-01 00:00:00"
+      - stop: Temperaturen er i orden
+
+  - alias: Steg 5 – Ny feil – husk når den begynte
+    if:
+      - condition: template
+        value_template: "{{ is_alarm and memory_in_use and not has_since }}"
+    then:
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: "{{ fault_since }}"
+        data:
+          timestamp: "{{ fault_ts }}"
+
+  # Samme regel som i kontaktor_fellesfeil.yaml: første faste tidspunkt der feilen har stått lenge nok.
+  - alias: Steg 6 – Neste påminnelse og levetid
+    variables:
+      days: "{{ [reminder_weekdays_io] if reminder_weekdays_io is string else (reminder_weekdays_io or []) }}"
+      next_reminder_ts: >-
+        {% set ns = namespace(t=0) %}
+        {% if memory_in_use %}
+          {% for d in range(0, 22) %}
+            {% set slot = today_at(reminder_time_io) + timedelta(days=d) %}
+            {% if ns.t == 0 and slot > now() and ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'][slot.weekday()] in days
+                  and as_timestamp(slot) - (fault_ts | float(0)) >= (reminder_min_age_h | float(72)) * 3600 %}{% set ns.t = as_timestamp(slot) %}{% endif %}
+          {% endfor %}
+        {% endif %}
+        {{ ns.t }}
+      reminder_line: >-
+        {% if (next_reminder_ts | float(0)) > 0 %}
+          {% set d = (next_reminder_ts | float(0)) | as_datetime | as_local %}
+          Neste påminnelse: {{ ['mandag', 'tirsdag', 'onsdag', 'torsdag', 'fredag', 'lørdag', 'søndag'][d.weekday()] }} {{ d.day }}.{{ d.month }}. kl. {{ d.strftime('%H:%M') }} hvis feilen står.
+        {% endif %}
+      alert_ttl_hours: >-
+        {{ (((next_reminder_ts | float(0)) - as_timestamp(now())) / 3600) | round(3) if (next_reminder_ts | float(0)) > 0 else (pushover_ttl_hours | float(168)) }}
+
+  - alias: Steg 7 – Tekst
+    variables:
+      alarm_text: >
+        {% if trigger_id == 'alarm_1' %}
           Temp over {{ alarm_1_threshold }} °C for 15m.
-        {% elif trigger.id == 'alarm_2' %}
+        {% elif trigger_id == 'alarm_2' %}
           Temp over {{ alarm_2_threshold }} °C for 60m.
-        {% elif trigger.id == 'unknown' %}
+        {% elif trigger_id == 'unknown' %}
           Temp ukjent for 15m.
         {% endif %}
-      destination: "{{ pushover_destination }}"
-      priority: "{{ pushover_priority | int(0) }}"
-      ttl_hours: "{{ pushover_ttl_hours }}"
+      reminder_text: >-
+        {%- set h = age_h | float(0) | int -%}
+        {%- set tid = (h // 24) ~ 'd ' ~ (h % 24) ~ 'h' if h >= 24 else h ~ 'h' -%}
+        {%- if is_unknown -%}
+          Sensoren svarer fortsatt ikke, så temperaturen er ukjent.
+        {%- else -%}
+          Temperaturen er fortsatt for høy: {{ temp_now | float(0) | round(1) | string | replace('.', ',') }} °C (grense {{ alarm_1_threshold if over_1 else alarm_2_threshold }} °C).
+        {%- endif -%}
+        {{ ' Feilen har stått siden ' ~ ((fault_ts | float(0)) | timestamp_custom('%d.%m. kl. %H:%M')) ~ ' (' ~ tid ~ ').' }}
+
+  - alias: Steg 8 – Send varsel eller påminnelse
+    choose:
+      - alias: Ny feil
+        conditions:
+          - condition: template
+            value_template: "{{ is_alarm }}"
+        sequence:
+          - action: script.varsel_pushover_send_melding_webhome
+            data:
+              title: "🧊 {{ sensor_name | trim }} 🧊"
+              message: "{{ (alarm_text | trim) ~ (('\n\n' ~ (reminder_line | trim)) if (reminder_line | trim) != '' else '') }}"
+              destination: "{{ pushover_destination }}"
+              priority: "{{ pushover_priority | int(0) }}"
+              ttl_hours: "{{ alert_ttl_hours }}"
+      - alias: Påminnelse
+        conditions:
+          - condition: template
+            value_template: "{{ trigger_id == 'reminder' and fault_now and memory_in_use and has_since and (age_h | float(0)) >= (reminder_min_age_h | float(72)) }}"
+        sequence:
+          - action: script.varsel_pushover_send_melding_webhome
+            data:
+              title: "🧊 {{ sensor_name | trim }} 🧊 (påminnelse)"
+              message: "{{ (reminder_text | trim) ~ (('\n\n' ~ (reminder_line | trim)) if (reminder_line | trim) != '' else '') }}"
+              destination: "{{ pushover_destination }}"
+              priority: "{{ pushover_priority | int(0) }}"
+              ttl_hours: "{{ alert_ttl_hours }}"
