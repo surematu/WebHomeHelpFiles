@@ -33,7 +33,7 @@ Nei. Rommet må stå tomt i flere timer minst én gang i uka. Ellers tror automa
 Ja, den lagres i sensoren.
 
 **Hvordan ser jeg hva den har gjort?**
-Åpne CO2-sensoren i Home Assistant og se i loggboken. Der står det én linje per natt.
+Åpne automasjonen i Home Assistant og se i loggboken. Der står det én linje per natt.
 
 ## 4. Hva slags info trengs
 
@@ -94,7 +94,7 @@ Hver natt kl. 04:00:
 ## 7. Resultat
 
 - **Sensoren selv** er endret med noen få ppm. Alt som bruker sensoren, får den riktigere verdien.
-- **Loggboken** på CO2-sensoren får én linje per natt.
+- **Loggboken** på automasjonen får én linje per natt. Loggboken på selve sensoren viser ikke slike linjer, fordi den er en målesensor.
 - Gammel historikk endres ikke. Grafen viser derfor en rolig nedgang de første ukene.
 
 ## 8. Varsling
@@ -154,9 +154,9 @@ use_blueprint:
 
 1. Importer blueprinten.
 2. Lag én automasjon per CO2-sensor, først med prøvemodus PÅ.
-3. Kjør den manuelt og les loggboken på sensoren. Om dagen er det vanlig at den sier at rommet ikke er tomt.
+3. Kjør den manuelt og les loggboken på automasjonen. Om dagen er det vanlig at den sier at rommet ikke er tomt.
 4. Skru av prøvemodus.
-5. Se i loggboken neste morgen at kontrollen er i orden.
+5. Se i loggboken på automasjonen neste morgen at kontrollen er i orden.
 
 ### 10.3 Relevante automasjoner og script
 

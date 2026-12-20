@@ -15,6 +15,7 @@ blueprint:
     - Kalibrerer bare når rommet er tomt og nivået er stabilt.
     - Kontrollerer målingen etterpå. Ble den ikke som ventet, slår automasjonen seg av.
     - Prøvemodus viser hva den ville gjort, uten å røre sensoren.
+    - Skriver én linje per natt i loggboken på automasjonen.
 
     Laget for Screek SCO2-30 (Sensirion SCD30) med ESPHome. Sensoren må ha handlingen
     «esphome.…_calibrate_sco2_value». Det lages én automasjon per CO2-sensor.
@@ -459,7 +460,8 @@ actions:
             data:
               name: CO2-kalibrering
               message: "{{ resultat | trim }}"
-              entity_id: !input co2_sensor
+              entity_id: "{{ this.entity_id }}"
+              domain: automation
 
           - alias: Steg 8-A10 – Varsel ved feil eller manuell kjøring (valgfri)
             if:
@@ -491,7 +493,8 @@ actions:
         data:
           name: CO2-kalibrering
           message: "{{ resultat | trim }}"
-          entity_id: !input co2_sensor
+          entity_id: "{{ this.entity_id }}"
+          domain: automation
 
       - alias: Steg 8-B3 – Varsel ved for stort avvik (onsdager) eller manuell kjøring (valgfri)
         if:
