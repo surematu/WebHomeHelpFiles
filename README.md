@@ -161,6 +161,17 @@ Detaljert funksjonsbeskrivelse:
 
 ---
 
+### co2_kalibrering.yaml — CO2 - Automatisk kalibrering
+
+Kalibrerer en CO2-sensor litt og litt om natten, slik at den viser riktig når lufta er frisk. Automasjonen finner det laveste nivået siste 7 døgn, sammenligner det med et mål (standard 450 ppm), og endrer selve sensoren noen få ppm om gangen til den treffer.
+
+Det lages ingen ny sensor, og det trengs ingen hjelpere. Laget for Screek SCO2-30 (Sensirion SCD30). Det lages én automasjon per CO2-sensor.
+
+Detaljert funksjonsbeskrivelse:
+- [README_co2_kalibrering.md](./README_co2_kalibrering.md)
+
+---
+
 ### varmepumpe_regulering.yaml — Varmepumpe (Rom) Robot
 
 Regulerer varmepumpe-settpunktet kontinuerlig basert på pådragssignalet fra romreguleringen (0–100 %). Høyere pådrag gir høyere varmesettpunkt (eller lavere kjølesettpunkt). Støtter:

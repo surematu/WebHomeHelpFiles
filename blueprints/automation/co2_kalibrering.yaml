@@ -1,0 +1,512 @@
+blueprint:
+  name: CO2 - Automatisk kalibrering (WebHome Automation)
+  description: >
+    Kalibrerer en CO2-sensor litt og litt, slik at den viser riktig når lufta er frisk.
+
+    CO2-sensorer kan vise litt feil over tid. Når et rom har stått tomt lenge, er nivået
+    nesten som ute. Automasjonen finner det laveste nivået siste 7 døgn og sammenligner
+    det med et mål (standard 450 ppm). Er avviket for stort, kalibreres selve sensoren
+    noen få ppm om natten, til den treffer. Dette er samme idé som ABC-kalibrering
+    (Automatic Baseline Correction) i profesjonelle sensorer.
+
+    - Det lages ingen ny sensor og trengs ingen hjelpere. Sensoren selv blir endret, og
+      endringen lagres i sensoren.
+    - Høyst 5 ppm per døgn som standard, og mindre steg når den nærmer seg målet.
+    - Kalibrerer bare når rommet er tomt og nivået er stabilt.
+    - Kontrollerer målingen etterpå. Ble den ikke som ventet, slår automasjonen seg av.
+    - Prøvemodus viser hva den ville gjort, uten å røre sensoren.
+
+    Laget for Screek SCO2-30 (Sensirion SCD30) med ESPHome. Sensoren må ha handlingen
+    «esphome.…_calibrate_sco2_value». Det lages én automasjon per CO2-sensor.
+
+    Rommet må stå tomt i flere timer minst én gang i uka. Passer ikke i rom som er i
+    bruk hele døgnet.
+
+    Dokumentasjon/wiki:
+    https://github.com/surematu/WebHomeHelpFiles/blob/main/README_co2_kalibrering.md
+
+    Blueprint versjon: 2026.12.00
+
+  domain: automation
+  source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/co2_kalibrering.yaml
+  author: WebHome
+  homeassistant:
+    min_version: 2025.11.0
+
+  input:
+    main:
+      name: CO2-sensor
+      icon: mdi:molecule-co2
+      input:
+        co2_sensor:
+          name: CO2-sensor
+          description: >
+            Sensoren som viser CO2 i ppm. Den må ha langtidsstatistikk (det har den
+            normalt av seg selv).
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: carbon_dioxide
+
+        kalibrer_handling:
+          name: Handling som kalibrerer sensoren
+          description: >
+            Navnet på handlingen i Home Assistant. Finn den under Utviklerverktøy →
+            Handlinger ved å søke etter «calibrate_sco2_value». For Screek SCO2-30 ser
+            den slik ut: esphome.screek_co2_sensor_30_xxxxxx_calibrate_sco2_value,
+            der xxxxxx er slutten på serienummeret. Pass på at den hører til samme
+            sensor som er valgt over.
+          selector:
+            text:
+
+    settings:
+      name: Innstillinger
+      icon: mdi:tune
+      collapsed: true
+      input:
+        mal_ppm:
+          name: Mål for laveste nivå
+          description: >
+            Hva sensoren skal vise når rommet har stått tomt lenge. Uteluft er ca.
+            430 ppm. 450 passer for et rom som står tomt i et døgn eller mer.
+          default: 450
+          selector:
+            number:
+              min: 400
+              max: 600
+              step: 5
+              unit_of_measurement: ppm
+              mode: box
+
+        maks_steg_ppm:
+          name: Største endring per døgn
+          description: >
+            Hvor mye sensoren høyst kan endres per natt. 5 gir en rolig kalibrering
+            som bruker 2–3 uker på 60 ppm avvik.
+          default: 5
+          selector:
+            number:
+              min: 2
+              max: 20
+              step: 1
+              unit_of_measurement: ppm
+              mode: box
+
+        godt_nok_ppm:
+          name: Godt nok
+          description: >
+            Er avviket fra målet så lite som dette, endres ingenting.
+          default: 10
+          selector:
+            number:
+              min: 3
+              max: 50
+              step: 1
+              unit_of_measurement: ppm
+              mode: box
+
+        antall_dogn:
+          name: Antall døgn det ses tilbake
+          description: >
+            Det laveste nivået i denne perioden brukes. Må være langt nok til at rommet
+            alltid har stått tomt minst én gang.
+          default: 7
+          selector:
+            number:
+              min: 3
+              max: 30
+              step: 1
+              unit_of_measurement: døgn
+              mode: box
+
+        kjoretid:
+          name: Klokkeslett
+          description: >
+            Når det kalibreres. Velg et tidspunkt der rommet er tomt og ingen dører
+            eller luker åpnes eller lukkes.
+          default: "04:00:00"
+          selector:
+            time:
+
+        provemodus:
+          name: Prøvemodus
+          description: >
+            PÅ: regner ut og skriver i loggboken hva den ville gjort, men rører ikke
+            sensoren. AV: kalibrerer sensoren.
+          default: false
+          selector:
+            boolean:
+
+    sikkerhet:
+      name: Sikkerhet
+      icon: mdi:shield-check
+      collapsed: true
+      input:
+        maks_avvik_ppm:
+          name: Største avvik som rettes automatisk
+          description: >
+            Er det laveste nivået lenger fra målet enn dette, gjøres ingenting. Da er
+            det trolig noe galt med sensoren eller plasseringen, og den bør kalibreres
+            for hånd i friluft.
+          default: 150
+          selector:
+            number:
+              min: 30
+              max: 400
+              step: 10
+              unit_of_measurement: ppm
+              mode: box
+
+        maks_spredning_ppm:
+          name: Stabilt nivå – største endring siste halvtime
+          description: >
+            Nivået må ha ligget rolig for at kalibreringen skal bli riktig.
+          default: 20
+          selector:
+            number:
+              min: 5
+              max: 100
+              step: 5
+              unit_of_measurement: ppm
+              mode: box
+
+        maks_over_laveste_ppm:
+          name: Tomt rom – høyst så mye over det laveste nivået
+          description: >
+            Er nivået nå høyere enn dette over det laveste, er det trolig folk i rommet
+            eller brukt luft etter et arrangement. Da venter den til neste natt.
+          default: 100
+          selector:
+            number:
+              min: 20
+              max: 300
+              step: 10
+              unit_of_measurement: ppm
+              mode: box
+
+        kontroll_avvik_ppm:
+          name: Kontroll etterpå – største avvik
+          description: >
+            Et kvarter etter kalibreringen sjekkes det at sensoren viser den nye verdien.
+            Er avviket større enn dette, slår automasjonen seg av.
+          default: 50
+          selector:
+            number:
+              min: 20
+              max: 200
+              step: 10
+              unit_of_measurement: ppm
+              mode: box
+
+    optional:
+      name: Varsling (Valgfri)
+      icon: mdi:bell
+      collapsed: true
+      input:
+        pushover_destination:
+          name: Pushover destination (valgfri)
+          description: >
+            Trengs normalt ikke å justeres. Ved flere ulike grupper kan denne justeres
+            slik at den blir sendt ulikt. La stå tomt for å slå av varsling. Det varsles
+            bare når noe er galt, aldri ved vanlig kalibrering.
+          default: pushover
+          selector:
+            text:
+
+        pushover_priority:
+          name: Pushover priority
+          description: >
+            −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd),
+            1 (Høy prioritet, rødt varsel, omgår stilleperiode),
+            2 (nødvarsel som gjentas til det bekreftes). Standard er −1 fordi
+            kalibreringen skjer om natten.
+          default: -1
+          selector:
+            number:
+              min: -2
+              max: 2
+              step: 1
+              mode: box
+
+        pushover_ttl_hours:
+          name: Levetid varsel (timer)
+          description: Hvor lenge skal varslet være synlig før det forsvinner?
+          default: 168
+          selector:
+            number:
+              min: 0
+              max: 168
+              step: 1
+              unit_of_measurement: h
+              mode: box
+
+        varsel_ved_manuell_kjoring:
+          name: Send varsel ved manuell kjøring
+          description: >
+            Sett til true for å sende varsel når automasjonen kjøres manuelt.
+            Sett til false for å ikke sende varsel ved manuell kjøring.
+          default: false
+          selector:
+            boolean:
+
+mode: single
+max_exceeded: silent
+
+trace:
+  stored_traces: 30
+
+triggers:
+  - trigger: time
+    at: !input kjoretid
+    id: klokkeslett
+
+actions:
+  - alias: Steg 1 – Innstillinger
+    variables:
+      io_co2_sensor: !input co2_sensor
+      io_kalibrer_handling: !input kalibrer_handling
+      io_mal_ppm: !input mal_ppm
+      io_maks_steg_ppm: !input maks_steg_ppm
+      io_godt_nok_ppm: !input godt_nok_ppm
+      io_antall_dogn: !input antall_dogn
+      io_provemodus: !input provemodus
+      io_maks_avvik_ppm: !input maks_avvik_ppm
+      io_maks_spredning_ppm: !input maks_spredning_ppm
+      io_maks_over_laveste_ppm: !input maks_over_laveste_ppm
+      io_kontroll_avvik_ppm: !input kontroll_avvik_ppm
+      pushover_destination: !input pushover_destination
+      pushover_priority: !input pushover_priority
+      pushover_ttl_hours: !input pushover_ttl_hours
+      io_varsel_ved_manuell_kjoring: !input varsel_ved_manuell_kjoring
+      is_manual_run: "{{ trigger is none or trigger.platform is not defined or trigger.platform != 'time' }}"
+
+  - alias: Steg 2 – Vent 30 sekunder så siste 5-minutters snitt er med
+    delay:
+      seconds: 30
+
+  - alias: Steg 3-A – Hent timesnitt for hele perioden
+    action: recorder.get_statistics
+    data:
+      statistic_ids:
+        - !input co2_sensor
+      start_time: "{{ (now() - timedelta(days=io_antall_dogn | int(7))).isoformat() }}"
+      period: hour
+      types:
+        - mean
+    response_variable: statistikk_periode
+
+  - alias: Steg 3-B – Hent 5-minutters snitt for siste halvtime
+    action: recorder.get_statistics
+    data:
+      statistic_ids:
+        - !input co2_sensor
+      start_time: "{{ (now() - timedelta(minutes=33)).isoformat() }}"
+      period: 5minute
+      types:
+        - mean
+    response_variable: statistikk_naa
+
+  - alias: Steg 4-A – Rader fra statistikken
+    variables:
+      timer_periode: >-
+        {{ (statistikk_periode.statistics | default({})).get(io_co2_sensor, [])
+           | map(attribute='mean') | select('is_number') | map('round', 1) | list }}
+      timer_dogn: >-
+        {% set fra = as_timestamp(now()) - 86400 %}
+        {% set ns = namespace(liste=[]) %}
+        {% for rad in (statistikk_periode.statistics | default({})).get(io_co2_sensor, []) %}
+          {% if as_timestamp(rad.start, 0) >= fra and is_number(rad.mean) %}
+            {% set ns.liste = ns.liste + [rad.mean | round(1)] %}
+          {% endif %}
+        {% endfor %}
+        {{ ns.liste }}
+      maalinger_naa: >-
+        {{ (statistikk_naa.statistics | default({})).get(io_co2_sensor, [])
+           | map(attribute='mean') | select('is_number') | map('round', 1) | list }}
+
+  - alias: Steg 4-B – Laveste nivå og nivået nå
+    variables:
+      antall_timer: "{{ timer_periode | count }}"
+      antall_timer_kreves: "{{ (io_antall_dogn | int(7) * 24 * 0.7) | round(0) | int }}"
+      laveste_periode: "{{ timer_periode | min | round(0) | int if timer_periode | count > 0 else 0 }}"
+      laveste_dogn: "{{ timer_dogn | min | round(0) | int if timer_dogn | count > 0 else 0 }}"
+      niva_naa: "{{ (maalinger_naa[-2:] | average) | round(1) if maalinger_naa | count >= 2 else 0 }}"
+      spredning_naa: "{{ ((maalinger_naa | max) - (maalinger_naa | min)) | round(1) if maalinger_naa | count > 0 else 0 }}"
+
+  - alias: Steg 5-A – Avvik fra målet
+    variables:
+      avvik_periode: "{{ laveste_periode | int - io_mal_ppm | int if laveste_periode | int > 0 else 0 }}"
+      avvik_dogn: "{{ laveste_dogn | int - io_mal_ppm | int if laveste_dogn | int > 0 else 0 }}"
+
+  - alias: Steg 5-B – Steg ned (viser for høyt) eller opp (viser for lavt)
+    variables:
+      # Ned: laveste i hele perioden, så et opptatt døgn ikke teller som sensorfeil
+      steg_ned: >-
+        {% if avvik_periode | int > io_godt_nok_ppm | int %}
+          {{ [[(avvik_periode | int / io_antall_dogn | int(7)) | round(0) | int, 2] | max, io_maks_steg_ppm | int] | min }}
+        {% else %}0{% endif %}
+      # Opp: bare siste døgn, så gamle lave verdier ikke gir for mange steg
+      steg_opp: >-
+        {% if avvik_dogn | int < 0 - (io_godt_nok_ppm | int) %}
+          {{ [[((0 - avvik_dogn | int) / io_antall_dogn | int(7)) | round(0) | int, 2] | max, io_maks_steg_ppm | int] | min }}
+        {% else %}0{% endif %}
+
+  - alias: Steg 5-C – Endring og ny verdi
+    variables:
+      endring_ppm: "{{ steg_opp | int - steg_ned | int }}"
+      ny_verdi_ppm: "{{ (niva_naa | float + steg_opp | int - steg_ned | int) | round(0) | int }}"
+      avvik_brukt: "{{ avvik_dogn if steg_opp | int > 0 else avvik_periode }}"
+      trenger_kalibrering: "{{ steg_opp | int + steg_ned | int > 0 }}"
+
+  - alias: Steg 6 – Er det noe som hindrer kalibrering nå?
+    variables:
+      avvik_for_stort: "{{ avvik_brukt | int | abs > io_maks_avvik_ppm | int }}"
+      hindring: >-
+        {% if not is_number(states(io_co2_sensor)) %}CO2-sensoren svarer ikke
+        {%- elif antall_timer | int < antall_timer_kreves | int %}for lite historikk ({{ antall_timer }} av {{ antall_timer_kreves }} timer)
+        {%- elif avvik_for_stort %}avviket er for stort til å rettes automatisk (laveste {{ laveste_periode }} ppm, mål {{ io_mal_ppm | int }})
+        {%- elif maalinger_naa | count < 4 %}for få målinger siste halvtime
+        {%- elif niva_naa | float > laveste_periode | int + io_maks_over_laveste_ppm | int %}rommet er ikke tomt, eller lufta er fortsatt brukt (nå {{ niva_naa | round(0) | int }} ppm, laveste {{ laveste_periode }})
+        {%- elif spredning_naa | float > io_maks_spredning_ppm | int %}nivået er ikke stabilt (endret seg {{ spredning_naa | round(0) | int }} ppm siste halvtime)
+        {%- elif not 400 <= ny_verdi_ppm | int <= 2000 %}ny verdi {{ ny_verdi_ppm }} er utenfor det sensoren godtar (400–2000)
+        {%- endif %}
+
+  - alias: Steg 7 – Beslutning
+    variables:
+      beslutning: >-
+        {% if hindring | trim != '' %}hindret
+        {%- elif not trenger_kalibrering %}godt nok
+        {%- elif io_provemodus %}prøvemodus
+        {%- else %}kalibrer
+        {%- endif %}
+      endring_tekst: "{{ ('+' if endring_ppm | int > 0 else '−') ~ (endring_ppm | int | abs) ~ ' ppm' }}"
+
+  - alias: Steg 8 – Utfør
+    choose:
+      - alias: Steg 8-A – Kalibrer sensoren
+        conditions:
+          - condition: template
+            value_template: "{{ beslutning == 'kalibrer' }}"
+        sequence:
+          - alias: Steg 8-A1 – Send ny verdi til sensoren
+            action: "{{ io_kalibrer_handling }}"
+            data:
+              new_co2_ppm: "{{ ny_verdi_ppm | int }}"
+
+          - alias: Steg 8-A2 – Tidspunkt for kalibreringen
+            variables:
+              kalibrert_tid: "{{ as_timestamp(now()) | round(0) }}"
+
+          - alias: Steg 8-A3 – Vent 16 minutter (minst to nye 5-minutters snitt)
+            delay:
+              minutes: 16
+
+          - alias: Steg 8-A4 – Hent målingene etter kalibreringen
+            action: recorder.get_statistics
+            data:
+              statistic_ids:
+                - !input co2_sensor
+              start_time: "{{ (now() - timedelta(minutes=20)).isoformat() }}"
+              period: 5minute
+              types:
+                - mean
+            response_variable: statistikk_etter
+
+          - alias: Steg 8-A5 – Målinger etter kalibreringen
+            variables:
+              maalinger_etter: >-
+                {% set ns = namespace(liste=[]) %}
+                {% for rad in (statistikk_etter.statistics | default({})).get(io_co2_sensor, []) %}
+                  {% if as_timestamp(rad.start, 0) >= kalibrert_tid | float and is_number(rad.mean) %}
+                    {% set ns.liste = ns.liste + [rad.mean | round(1)] %}
+                  {% endif %}
+                {% endfor %}
+                {{ ns.liste }}
+
+          - alias: Steg 8-A6 – Kontroll
+            variables:
+              niva_etter: "{{ (maalinger_etter | average) | round(0) | int if maalinger_etter | count > 0 else 0 }}"
+              kontroll: >-
+                {% if maalinger_etter | count == 0 %}mangler
+                {%- elif ((maalinger_etter | average) - ny_verdi_ppm | int) | abs > io_kontroll_avvik_ppm | int %}feil
+                {%- else %}ok
+                {%- endif %}
+
+          - alias: Steg 8-A7 – Resultat
+            variables:
+              resultat: >-
+                Kalibrert fra {{ niva_naa | round(0) | int }} til {{ ny_verdi_ppm }} ppm ({{ endring_tekst }}).
+                Laveste siste {{ io_antall_dogn | int }} døgn var {{ laveste_periode }}, målet er {{ io_mal_ppm | int }}.
+                {% if kontroll == 'ok' %}Kontroll etterpå: {{ niva_etter }} ppm, i orden.
+                {%- elif kontroll == 'mangler' %}Sensoren ga ingen målinger etterpå, så resultatet er ikke kontrollert.
+                {%- else %}Kontroll etterpå: {{ niva_etter }} ppm, ikke som ventet. Automasjonen er slått av.
+                {%- endif %}
+
+          - alias: Steg 8-A8 – Ikke som ventet, slå av automasjonen
+            if:
+              - condition: template
+                value_template: "{{ kontroll == 'feil' }}"
+            then:
+              - action: automation.turn_off
+                target:
+                  entity_id: "{{ this.entity_id }}"
+                data:
+                  stop_actions: false
+
+          - alias: Steg 8-A9 – Skriv i loggboken
+            action: logbook.log
+            data:
+              name: CO2-kalibrering
+              message: "{{ resultat | trim }}"
+              entity_id: !input co2_sensor
+
+          - alias: Steg 8-A10 – Varsel ved feil eller manuell kjøring (valgfri)
+            if:
+              - condition: template
+                value_template: >-
+                  {{ (pushover_destination | string | trim) != ''
+                     and (kontroll == 'feil' or (is_manual_run and io_varsel_ved_manuell_kjoring)) }}
+            then:
+              - action: script.varsel_pushover_send_melding_webhome
+                continue_on_error: true
+                data:
+                  title: "{{ '🔴 CO2-kalibrering feilet' if kontroll == 'feil' else '🔔 CO2-kalibrering (manuell kjøring)' }}"
+                  message: "{{ state_attr(io_co2_sensor, 'friendly_name') or io_co2_sensor }}: {{ resultat | trim }}"
+                  destination: "{{ pushover_destination }}"
+                  priority: "{{ pushover_priority | int(-1) }}"
+                  ttl_hours: "{{ pushover_ttl_hours | int(168) }}"
+
+    default:
+      - alias: Steg 8-B1 – Resultat uten kalibrering
+        variables:
+          resultat: >-
+            {% if beslutning == 'prøvemodus' %}Prøvemodus, sensoren er ikke endret. Ville kalibrert fra {{ niva_naa | round(0) | int }} til {{ ny_verdi_ppm }} ppm ({{ endring_tekst }}). Laveste siste {{ io_antall_dogn | int }} døgn var {{ laveste_periode }}, målet er {{ io_mal_ppm | int }}.
+            {%- elif beslutning == 'hindret' %}Ikke kalibrert nå: {{ hindring | trim }}.
+            {%- else %}Ingen kalibrering nødvendig. Laveste siste {{ io_antall_dogn | int }} døgn var {{ laveste_periode }}, målet er {{ io_mal_ppm | int }}.
+            {%- endif %}
+
+      - alias: Steg 8-B2 – Skriv i loggboken
+        action: logbook.log
+        data:
+          name: CO2-kalibrering
+          message: "{{ resultat | trim }}"
+          entity_id: !input co2_sensor
+
+      - alias: Steg 8-B3 – Varsel ved for stort avvik (onsdager) eller manuell kjøring (valgfri)
+        if:
+          - condition: template
+            value_template: >-
+              {{ (pushover_destination | string | trim) != ''
+                 and ((is_manual_run and io_varsel_ved_manuell_kjoring)
+                      or (not is_manual_run and beslutning == 'hindret' and avvik_for_stort
+                          and antall_timer | int >= antall_timer_kreves | int and now().weekday() == 2)) }}
+        then:
+          - action: script.varsel_pushover_send_melding_webhome
+            continue_on_error: true
+            data:
+              title: "{{ '🔔 CO2-kalibrering (manuell kjøring)' if is_manual_run else '🟡 CO2-sensor bør kalibreres for hånd' }}"
+              message: "{{ state_attr(io_co2_sensor, 'friendly_name') or io_co2_sensor }}: {{ resultat | trim }}"
+              destination: "{{ pushover_destination }}"
+              priority: "{{ pushover_priority | int(-1) }}"
+              ttl_hours: "{{ pushover_ttl_hours | int(168) }}"
