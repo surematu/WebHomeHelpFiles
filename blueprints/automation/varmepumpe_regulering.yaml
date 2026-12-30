@@ -68,7 +68,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_varmepumpe_regulering.md
 
-    Blueprint versjon: 2026.11.00
+    Blueprint versjon: 2026.12.00
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/varmepumpe_regulering.yaml
   author: WebHome
@@ -88,26 +88,35 @@ blueprint:
               domain: climate
 
         inputselect_varmepumpe_auto_manuell:
-          name: Input select - Varmepumpe AUTO/MANUELL (valgfri)
+          name: Robot varmepumpe - av/på-bryter eller AUTO/MANUELL (valgfri)
           description: >
-            Valgfri input_select med valg AUTO/MANUELL.
-            AUTO eller tom input = automasjonen kan styre varmepumpe (modus, settpunkt, vifte).
-            MANUELL = automasjonen leser fortsatt data, men skriver ikke til varmepumpa.
+            Valgfri vender som setter varmepumpa i manuell uten å stoppe resten av automasjonen.
+            Anbefalt: en av/på-bryter (input_boolean), f.eks. «Varmepumpe (Stue) Robot».
+            Den kan vises som robot-knapp på dashbordet, likt som andre roboter.
+            En input_select med valgene AUTO/MANUELL virker også (eldre oppsett).
+            PÅ, AUTO eller tom input = automasjonen kan styre varmepumpe (modus, settpunkt, vifte).
+            AV eller MANUELL = automasjonen leser fortsatt data, men skriver ikke til varmepumpa.
           default: ""
           selector:
             entity:
-              domain: input_select
+              domain:
+                - input_boolean
+                - input_select
 
         inputselect_varme_auto_manuell:
-          name: Input select - Varme AUTO/MANUELL (valgfri)
+          name: Robot varme - av/på-bryter eller AUTO/MANUELL (valgfri)
           description: >
-            Valgfri input_select med valg AUTO/MANUELL.
-            AUTO eller tom input = automasjonen kan styre varme-utganger.
-            MANUELL = automasjonen skriver ikke til panelovn climate, digital varmeutgang eller prosent-utgang.
+            Valgfri vender som setter panelovn/varme i manuell uten å stoppe resten av automasjonen.
+            Anbefalt: en av/på-bryter (input_boolean), f.eks. «Panelovn (Stue) Robot».
+            En input_select med valgene AUTO/MANUELL virker også (eldre oppsett).
+            PÅ, AUTO eller tom input = automasjonen kan styre varme-utganger.
+            AV eller MANUELL = automasjonen skriver ikke til panelovn climate, digital varmeutgang eller prosent-utgang.
           default: ""
           selector:
             entity:
-              domain: input_select
+              domain:
+                - input_boolean
+                - input_select
 
         panelovn_padrag_grense:
           name: Pådrag-grense varmepumpe / panelovn (%)
@@ -565,7 +574,10 @@ actions:
           10
         {% endif %}
 
-  # Steg 1.5: auto/manuell-vendere
+  # Steg 1.5: auto/manuell-vendere (robot-brytere)
+  # Venderen kan være en av/på-bryter (input_boolean: on = auto, off = manuell)
+  # eller en input_select (AUTO/MANUELL). Alt annet enn OFF/MANUELL regnes som auto,
+  # også «unknown»/«unavailable», slik at en vender som mangler ikke stopper varmen.
   - variables:
       varmepumpe_auto_manuell_raw: >-
         {% if (iinputselect_varmepumpe_auto_manuell | string) in ['', 'None', 'none'] %}
@@ -580,8 +592,8 @@ actions:
           {{ states(iinputselect_varme_auto_manuell) }}
         {% endif %}
   - variables:
-      varmepumpe_auto_aktiv: "{{ (varmepumpe_auto_manuell_raw | string | upper) != 'MANUELL' }}"
-      varme_auto_aktiv: "{{ (varme_auto_manuell_raw | string | upper) != 'MANUELL' }}"
+      varmepumpe_auto_aktiv: "{{ (varmepumpe_auto_manuell_raw | string | trim | upper) not in ['MANUELL', 'OFF'] }}"
+      varme_auto_aktiv: "{{ (varme_auto_manuell_raw | string | trim | upper) not in ['MANUELL', 'OFF'] }}"
   - variables:
       varmepumpe_tilgjengelig: "{{ iclimate_varmepumpe_mode not in ['unknown', 'unavailable'] }}"
   - variables:

@@ -40,7 +40,7 @@ Nei, kjøling er valgfri. Uten kjøling aktivert kjøres varmepumpen alltid i va
 Panelovnen (varme-climate) er et supplement til varmepumpen. Den aktiveres gradvis når pådrag er over en terskel (standard 60 %) – men kun etter at varmepumpen faktisk har rampet opp til minst 80 % av sin kapasitet. Unntak: er varmepumpen `unknown`/`unavailable` i Home Assistant, tar panelovnen over med en gang og får hele pådraget.
 
 **Hva brukes «Temperaturspenn for panelovn 0–100 %» til?**
-Den bestemmer hvor raskt climate-panelovnen skal trappes opp når rommet ligger under settpunkt. Lav verdi gjør at panelovnen reagerer raskt hvis varmepumpa bruker tid. Høy verdi gir roligere opptrapping. Den slår ikke av panelovn-funksjonen alene – for å deaktivere panelovn-styring må varme-utgangene stå tomme eller varme settes i `MANUELL`.
+Den bestemmer hvor raskt climate-panelovnen skal trappes opp når rommet ligger under settpunkt. Lav verdi gjør at panelovnen reagerer raskt hvis varmepumpa bruker tid. Høy verdi gir roligere opptrapping. Den slår ikke av panelovn-funksjonen alene – for å deaktivere panelovn-styring må varme-utgangene stå tomme eller robot-bryteren for varme slås AV (`MANUELL`).
 
 **Hvorfor ha både primær og sekundær varmepumpe-entitet?**
 Primær brukes alltid først. Sekundær kan brukes som reserve eller når den støtter funksjoner som primær entitet ikke støtter, for eksempel enkelte viftevalg.
@@ -51,8 +51,8 @@ Nei, debug-varsler (Pushover) er av som standard. Aktiver med innstillingen «Ak
 ## 4. Hva slags info trengs
 
 - **Rom-climate** (overordnet): climate-entitet som gir pådragssignal og settpunkt (obligatorisk)
-- **Input select – Varmepumpe AUTO/MANUELL**: valgfri vender for å stoppe automatisk styring av varmepumpe
-- **Input select – Varme AUTO/MANUELL**: valgfri vender for å stoppe automatisk styring av varme-utganger
+- **Robot varmepumpe**: valgfri av/på-bryter (eller eldre AUTO/MANUELL-velger) for å stoppe automatisk styring av varmepumpe
+- **Robot varme**: valgfri av/på-bryter (eller eldre AUTO/MANUELL-velger) for å stoppe automatisk styring av varme-utganger
 - **Varmepumpe-climate** (varmepumpe): climate-entiteten som styres (obligatorisk)
 - **Varmepumpe-climate sekundær**: valgfri ekstra climate-entitet som synkes etter primær
 - **Varmepumpe minimum settpunkt (valgfri overstyring)**: valgfri manuell nedre skrivegrense (tom = av)
@@ -69,8 +69,8 @@ Nei, debug-varsler (Pushover) er av som standard. Aktiver med innstillingen «Ak
 | Innstilling | Standard | Forklaring |
 |---|---:|---|
 | Klima - Overordnet styring for rom (Versatile Thermostat) | – | Overordnet climate som leverer settpunkt, romtemp og pådrag (`power_percent`) |
-| Input select - Varmepumpe AUTO/MANUELL | (tomt) | Valgfri. `AUTO` (eller tom) = automasjonen styrer varmepumpe. `MANUELL` = ingen skriv til varmepumpe |
-| Input select - Varme AUTO/MANUELL | (tomt) | Valgfri. `AUTO` (eller tom) = automasjonen styrer panelovn/switch/prosent-utgang. `MANUELL` = ingen skriv til varme-utganger |
+| Robot varmepumpe - av/på-bryter eller AUTO/MANUELL | (tomt) | Valgfri. Av/på-bryter (`input_boolean`, anbefalt) eller `input_select` med AUTO/MANUELL. PÅ, `AUTO` eller tom = automasjonen styrer varmepumpe. AV eller `MANUELL` = ingen skriv til varmepumpe |
+| Robot varme - av/på-bryter eller AUTO/MANUELL | (tomt) | Valgfri. Av/på-bryter (`input_boolean`, anbefalt) eller `input_select` med AUTO/MANUELL. PÅ, `AUTO` eller tom = automasjonen styrer panelovn/switch/prosent-utgang. AV eller `MANUELL` = ingen skriv til varme-utganger |
 | Pådrag-grense varmepumpe / panelovn (%) | 60 | Delingspunkt mellom varmepumpe og panelovn. Fra 0–60 % brukes hele pådraget på varmepumpa. Over grensen kan panelovn få resten, men først når varmepumpa faktisk har nådd minst 80 % av sin egen varmekurve |
 
 ### Varmepumpe
@@ -128,7 +128,7 @@ Automasjonen kjøres hvert 10. minutt og ved endringer i settpunkt eller driftsm
 > Slot-grensene ligger fast på klokkeslett (:00, :10, :20, :30, :40, :50). Hvis panelovn blir aktiv midt i en slot, kan første slot bli kortere/lengre før normal rytme fortsetter ved neste slot-grense.
 > Eksempel: blir panelovn aktiv kl. 10:07, varer første slot bare til 10:10 før vanlig 10-min rytme tar over.
 
-1. Leser AUTO/MANUELL-vendere (tomt tolkes som AUTO)
+1. Leser robot-bryterne / AUTO/MANUELL-venderne (tomt tolkes som auto)
 2. Leser pådragssignal fra rom-climate (`power_percent`, ellers 50 % fallback)
 3. Klipper beregnet pådrag til gyldig område (0–100 %)
 4. Bestemmer modus: varme eller kjøling (se kjølelogikk nedenfor)
@@ -136,7 +136,7 @@ Automasjonen kjøres hvert 10. minutt og ved endringer i settpunkt eller driftsm
 6. Begrenser med effektive skrivegrenser (strammeste kombinasjon av rapportert `min_temp/max_temp` og eventuelle manuelle overstyringer)
 7. Begrenser endringen til maks ±`maks_endring_per_kjoring` fra nåværende settpunkt (ramp)
 8. Runder av til heltall eller halvt grad
-9. Oppdaterer varmepumpa kun hvis settpunkt eller modus faktisk endres, og kun når varmepumpe-vender står i AUTO. Hvis varmepumpa er `unknown` eller `unavailable`, hoppes all skriving til varmepumpa og tilhørende debug-varsel over, men en valgfri manuell kjøring kan fortsatt sende eget Pushover-varsel som sier at varmepumpa er utilgjengelig. **Ved bytte mellom varme og kjøling skrives settpunktet ikke samme kjøring – modus får sette seg først.**
+9. Oppdaterer varmepumpa kun hvis settpunkt eller modus faktisk endres, og kun når robot-bryteren for varmepumpe er PÅ (eller venderen står i AUTO). Hvis varmepumpa er `unknown` eller `unavailable`, hoppes all skriving til varmepumpa og tilhørende debug-varsel over, men en valgfri manuell kjøring kan fortsatt sende eget Pushover-varsel som sier at varmepumpa er utilgjengelig. **Ved bytte mellom varme og kjøling skrives settpunktet ikke samme kjøring – modus får sette seg først.**
 10. Styrer panelovnen (climate og/eller switch) proporsjonalt basert på temperaturunderskudd og pådrag (hvis konfigurert), og kun når varme-vender står i AUTO
 11. Justerer viftehastighet (hvis aktivert og varmepumpe-vender står i AUTO)
 12. Hvis sekundær varmepumpe-entitet er satt, sjekkes den 30 sekunder etterpå og manglende modus/settpunkt/vifte skrives dit også
@@ -210,7 +210,7 @@ Dette sikrer at varmepumpen får tid til å «komme opp i fart» før panelovnen
 ### 9.2 Modus-endring
 
 Overordnet climate (rom_climate) oppdateres til beregnet modus (heat/cool) – også hvis den er i «off»-modus. Den settes aldri til «off». Trenger systemet minimalt pådrag, beholder den aktiv modus mens varmepumpen reguleres ned mot frost-settpunktet.
-Dette skjer kun når `Input select - Varmepumpe AUTO/MANUELL` står i `AUTO`, og **ikke** når rom-climate har preset `none` (ingen aktiv preset). I den tilstanden beholder rom-climate den hvac-modusen brukeren selv har satt.
+Dette skjer kun når `Robot varmepumpe` er PÅ (eller står i `AUTO`), og **ikke** når rom-climate har preset `none` (ingen aktiv preset). I den tilstanden beholder rom-climate den hvac-modusen brukeren selv har satt.
 
 ### 9.3 Panelovn som digital utgang (switch)
 
@@ -250,32 +250,64 @@ Dette er nyttig når primær entitet er best til rask og lokal styring, mens sek
 
 ### 10.2 Eksempler
 
-**AUTO/MANUELL-vendere (`input_select`):**
+**Robot-brytere (`input_boolean`, anbefalt fra 2026.12.00):**
+
+Én bryter per enhet. PÅ = roboten styrer enheten. AV = du styrer selv (manuell).
+Bryterne kan lages i Home Assistant under Innstillinger → Enheter og tjenester → Hjelpere → Bryter, eller i en package:
+
+```yaml
+input_boolean:
+  varmepumpe_stue_robot:
+    name: Varmepumpe (Stue) Robot
+    icon: mdi:robot
+
+  panelovn_stue_robot:
+    name: Panelovn (Stue) Robot
+    icon: mdi:robot
+```
+
+Slå begge PÅ etter at de er laget (en ny bryter starter AV, som betyr manuell).
+
+Bruk disse to entitetene i blueprint-inputene:
+- `Robot varmepumpe - av/på-bryter eller AUTO/MANUELL`
+- `Robot varme - av/på-bryter eller AUTO/MANUELL`
+
+Hvis inputene ikke settes (tomt), behandles det som auto.
+
+**Robot-knapp på dashbordet (Bubble Card sub-button):**
+
+```yaml
+sub_button:
+  main:
+    - entity: input_boolean.varmepumpe_stue_robot   # TILPASS
+      name: Robot varmepumpe
+      icon: mdi:robot
+      show_name: false
+      show_background: true
+```
+
+Knappen er farget når roboten er PÅ og grå når den er AV, som andre robot-knapper.
+
+**Eldre oppsett: AUTO/MANUELL-vendere (`input_select`)** virker som før:
 
 ```yaml
 input_select:
-  stue_panelovn_stue_auto_manuell:
-    name: Panelovn (Stue) Auto/Manuell
-    options:
-      - AUTO
-      - MANUELL
-    initial: AUTO
-    icon: mdi:heat-pump
-
   stue_varmepumpe_stue_auto_manuell:
     name: Varmepumpe (Stue) Auto/Manuell
     options:
       - AUTO
       - MANUELL
     initial: AUTO
-    icon: mdi:radiator
 ```
 
-Bruk disse to entitetene i blueprint-inputene:
-- `Input select - Varmepumpe AUTO/MANUELL`
-- `Input select - Varme AUTO/MANUELL`
+**Bytte fra velger til bryter på et anlegg:**
+1. Lag de to bryterne og slå dem PÅ.
+2. Bytt de to inputene i automasjonen til bryterne.
+3. Bytt entitet på dashbordet.
+4. Søk etter andre automasjoner som setter velgerne (f.eks. en kalenderautomasjon som setter dem tilbake til AUTO) og bytt til `input_boolean.turn_on`.
+5. Slett de gamle velgerne.
 
-Hvis inputene ikke settes (tomt), behandles det som `AUTO`.
+Merk: Etter at en bryter slås PÅ igjen, tar roboten over ved neste kjøring (senest etter 10 minutter, eller med en gang når settpunktet endres).
 
 ### 10.3 Relevante automasjoner og script
 
