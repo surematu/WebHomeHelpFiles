@@ -133,12 +133,12 @@ Med fellesrobot («Kontaktor - Fellesfeil varsel») sendes feil, ukentlig påmin
 
 | Hjelper | Type | Merknad |
 |---|---|---|
-| `input_datetime.<navn>_sist_jobbet` | Dato og klokkeslett | Ny hjelper får dagens dato kl. 00:00. Det er i orden |
-| `input_datetime.<navn>_sist_varm_nok` | Dato og klokkeslett | Sett den gjerne til sist det faktisk var varmt nok (se historikken) |
+| `input_datetime.<navn>_sist_jobbet` | Dato og klokkeslett | Trenger ingen startverdi |
+| `input_datetime.<navn>_sist_varm_nok` | Dato og klokkeslett | Trenger ingen startverdi |
 | `input_boolean.<navn>_feil_hjelper` | Bryter | |
 | `input_text.<navn>_feiltekst_hjelper` | Tekst | Maks 255 tegn, startverdi «OK» |
 
-2000-01-01 eller eldre i en dato-hjelper betyr «ikke satt». Da starter tiden ved første kjøring.
+Første gang automasjonen kjører, starter tiden nå for begge sjekkene. Det samme skjer hvis en dato-hjelper står på 2000-01-01 eller eldre («ikke satt»).
 
 ### 10.2 Eksempler
 
@@ -213,7 +213,7 @@ Ingen forsinkelse i mal-hjelperne. Forsinkelsen ligger i blueprinten.
 |---|---|
 | En måling er «ukjent» eller «utilgjengelig» | Tidspunktet for den sjekken flyttes like langt fram som tiden som går. Ingen feil |
 | Home Assistant nede, eller automasjonen slått av | Begge tidspunktene flyttes fram med tiden den sto |
-| Dato-hjelper ikke satt | Tiden starter ved første kjøring |
+| Første kjøring, eller dato-hjelper ikke satt | Tiden starter nå |
 | Fellesroboten er AV | Automasjonen varsler selv |
 
 ### 10.6 Varsling og debug info
