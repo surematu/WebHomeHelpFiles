@@ -12,7 +12,13 @@
 #     Bakgrunnen er blå ved KALDT, grønn ved NORMAL og oransje ved VARMT.
 #   - Temperaturskala under: rutene Kaldt | Normal | Varmt, mørk strek fra laveste
 #     til høyeste temperatur neste døgn (med soltillegg), og en rute for Sommer/Vinter.
-#   - Leser bare entitetene fra packagen. Ingenting å tilpasse.
+#   - Leser bare entitetene fra packagen.
+#   - TILPASS: `variables` nederst i kortet. Det er en kort tekst som vises under skalaen og
+#     sier hva som skjer i modusen som gjelder nå. Skriv den enkelt, for kunden.
+#       tekst_vinter / tekst_sommer            brukes for hele årstiden
+#       tekst_vinter_kaldt, tekst_vinter_varmt, tekst_sommer_kaldt, tekst_sommer_varmt (valgfrie)
+#         brukes i stedet når temperaturnivået er KALDT eller VARMT
+#     Fjern `variables` hvis du ikke vil ha tekst.
 #   - Før automasjonen har kjørt første gang står det «Ingen status ennå» og «Værvarsel mangler».
 #
 # Kort 2: Driftsmodus-boble (custom:bubble-card)
@@ -133,6 +139,9 @@ cards:
       const grenser = (vinter ? [gk, gv, start] : [gk, gv]).filter((g) => g !== null).map((g) => [px(g), fmt(g) + '\u00b0']);
       if (harVinterboks) grenser.push([VB, fmt(stopp) + '\u00b0']);
       const merker = grenser.map(([p, t]) => '<span style="position:absolute;left:' + p + '%;transform:translateX(-50%);">' + t + '</span>').join('');
+      const V = (typeof variables !== 'undefined' && variables) || {};
+      const modus = vinter ? 'vinter' : 'sommer';
+      const modusTekst = V['tekst_' + modus + '_' + niva.toLowerCase()] || V['tekst_' + modus] || '';
       return '<div style="width:100%;text-align:left;white-space:normal;">'
         + '<div style="display:flex;gap:10px;align-items:flex-start;background:' + TONE.bg + ';border-radius:12px;padding:10px 12px;">'
         + '<ha-icon icon="' + ikon + '" style="color:' + TONE.ik + ';--mdc-icon-size:22px;flex:0 0 auto;margin-top:1px;"></ha-icon>'
@@ -145,10 +154,14 @@ cards:
         + '<div style="position:relative;height:18px;margin-top:6px;font-size:12px;color:var(--primary-text-color);">' + tall + '</div>'
         + '<div style="position:relative;height:56px;">' + spor + '</div>'
         + '<div style="position:relative;height:18px;margin-top:5px;font-size:12px;color:var(--secondary-text-color);">' + merker + '</div>'
+        + (modusTekst ? '<div style="font-size:13px;color:var(--primary-text-color);margin-top:8px;line-height:1.4;">' + modusTekst + '</div>' : '')
         + '</div>';
       ]]]
   grid_options:
     columns: 12
+  variables:
+    tekst_vinter: Varmepumpa i stua varmer. Blir stua mer enn 2 °C for varm, kjøler den litt.
+    tekst_sommer: Varmepumpa i stua kjøler. Blir stua mer enn 2 °C for kald, varmer den litt.
 - type: custom:bubble-card
   card_type: button
   button_type: switch
