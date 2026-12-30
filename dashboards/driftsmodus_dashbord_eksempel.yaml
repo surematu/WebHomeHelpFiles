@@ -1,0 +1,188 @@
+# Driftsmodus – dashbord-eksempel (samlet driftsmodus-kort og Driftsmodus-boble)
+#
+# Hører til blueprinten
+#   blueprints/automation/driftsmodus_varme_kjoling_automatisk.yaml
+# og hjelperne i
+#   packages/driftsmodus_hjelpere.yaml
+#
+# Versjon: 2026.12.00
+#
+# Kort 1: Samlet driftsmodus-kort (custom:button-card, testet med v7.1.1)
+#   - Statusdel øverst: «Vinter · Normal», statusteksten og forklaringen.
+#     Bakgrunnen er blå ved KALDT, grønn ved NORMAL og oransje ved VARMT.
+#   - Temperaturskala under: rutene Kaldt | Normal | Varmt, mørk strek fra laveste
+#     til høyeste temperatur neste døgn (med soltillegg), og en rute for Sommer/Vinter.
+#   - Leser bare entitetene fra packagen. Ingenting å tilpasse.
+#   - Før automasjonen har kjørt første gang står det «Ingen status ennå» og «Værvarsel mangler».
+#
+# Kort 2: Driftsmodus-boble (custom:bubble-card)
+#   - Nedtrekkslister for VINTER/SOMMER og KALDT/NORMAL/VARMT, og robot-knapp for automasjonen.
+#   - TILPASS: entitets-ID-en til automasjonen hvis den heter noe annet hos deg.
+#
+# Forutsetninger:
+#   - button-card og Bubble Card installert (HACS / Marketplace).
+#   - input_select.driftsmodus_vinter_sommer (valgene SOMMER og VINTER).
+#   - packages/driftsmodus_hjelpere.yaml lagt inn, og automasjonen kjørt minst én gang.
+#
+# Bruk: lim kortene inn i en seksjon på ønsket side (Rediger dashbord → Legg til kort → Manuell),
+# ett kort om gangen (alt under «- type: ...» for hvert kort).
+
+cards:
+- type: custom:button-card
+  show_icon: false
+  show_name: false
+  show_state: false
+  show_label: false
+  tap_action:
+    action: none
+  hold_action:
+    action: none
+  double_tap_action:
+    action: none
+  triggers_update:
+  - input_select.driftsmodus_vinter_sommer
+  - input_select.driftsmodus_temperatur
+  - sensor.driftsmodus_prognose_min
+  - sensor.driftsmodus_prognose_maks_med_sol
+  - sensor.driftsmodus_grense_kaldt
+  - sensor.driftsmodus_grense_varmt
+  - sensor.driftsmodus_grense_sommer
+  - input_text.driftsmodus_status
+  - input_text.driftsmodus_forklaring
+  styles:
+    card:
+    - padding: 16px 16px 12px 16px
+    - cursor: default
+    grid:
+    - grid-template-areas: '"skala"'
+    - grid-template-columns: 1fr
+    - grid-template-rows: auto
+    custom_fields:
+      skala:
+      - justify-self: stretch
+      - width: 100%
+  custom_fields:
+    skala: |-
+      [[[
+      const st = (e) => states[e];
+      const num = (e, a) => { const s = st(e); if (!s) return null; const r = a ? s.attributes[a] : s.state; if (r === null || r === undefined) return null; const v = parseFloat(r); return isNaN(v) ? null : v; };
+      const fmt = (v) => (Math.round(v * 10) / 10).toString().replace('.', ',').replace('-', '\u2212');
+      const MND = ['jan', 'feb', 'mar', 'apr', 'mai', 'jun', 'jul', 'aug', 'sep', 'okt', 'nov', 'des'];
+      const dato = (m, d, flytt) => { const x = new Date(2001, m - 1, d + flytt); return x.getDate() + '. ' + MND[x.getMonth()]; };
+      const vinter = (st('input_select.driftsmodus_vinter_sommer') || {}).state !== 'SOMMER';
+      const niva = (st('input_select.driftsmodus_temperatur') || {}).state || '';
+      const gk = num('sensor.driftsmodus_grense_kaldt');
+      const gv = num('sensor.driftsmodus_grense_varmt');
+      const GS = 'sensor.driftsmodus_grense_sommer';
+      const start = num(GS), stopp = num(GS, 'stopp');
+      const vfm = num(GS, 'vinter_fra_maned'), vfd = num(GS, 'vinter_fra_dag'), vtm = num(GS, 'vinter_til_maned'), vtd = num(GS, 'vinter_til_dag');
+      const harDatoer = vfm && vfd && vtm && vtd;
+      const gsS = st(GS);
+      const sperret = vinter && !!(gsS && gsS.attributes.fast_vinter_na === true);
+      const lo = num('sensor.driftsmodus_prognose_min');
+      const hi = num('sensor.driftsmodus_prognose_maks_med_sol');
+      const dagS = st('sensor.driftsmodus_prognose_min');
+      const dag = dagS && dagS.attributes.dag ? dagS.attributes.dag : '';
+      const KORT = ['s\u00f8n', 'man', 'tir', 'ons', 'tor', 'fre', 'l\u00f8r'];
+      const LANG = {'man': 'mandag', 'tir': 'tirsdag', 'ons': 'onsdag', 'tor': 'torsdag', 'fre': 'fredag', 'l\u00f8r': 'l\u00f8rdag', 's\u00f8n': 's\u00f8ndag'};
+      const iDag = KORT[new Date().getDay()], iMorgen = KORT[(new Date().getDay() + 1) % 7];
+      const dagTekst = 'Temperaturer ' + (LANG[dag] ? (dag === iDag ? 'i dag, ' : dag === iMorgen ? 'i morgen, ' : '') + LANG[dag] : 'neste d\u00f8gn') + ' (solkompensert)';
+      const mork = !!(hass && hass.themes && hass.themes.darkMode);
+      const sesong = vinter ? start : stopp;
+      let xmin = vinter ? -13 : 0, xmax = vinter ? 28 : 35;
+      const valsAkse = (vinter ? [gk, gv, start, lo, hi] : [gk, gv, lo, hi]).filter((v) => v !== null);
+      if (valsAkse.length) { xmin = Math.min(xmin, Math.min(...valsAkse) - 3); xmax = Math.max(xmax, Math.max(...valsAkse) + 3); }
+      if (vinter && start !== null) xmax = Math.max(xmax, start + 9);
+      const VB = 21;
+      const harVinterboks = !vinter && stopp !== null;
+      const a0 = harVinterboks ? VB : 0;
+      const px = (x) => a0 + (Math.min(Math.max(x, xmin), xmax) - xmin) / (xmax - xmin) * (100 - a0);
+      const BLA = mork ? '#1e5a8c' : '#B5D4F4', GRONN = mork ? '#3b6d11' : '#C0DD97', ORANSJE = mork ? '#8a5a12' : '#FAC775', GRA = mork ? '#4a4a4a' : '#D9D9D9', KANT = mork ? '#8a8a8a' : '#9E9E9E', STREK = mork ? '#e6f1fb' : '#0C447C';
+      const nivaTekst = {KALDT: 'Kaldt', NORMAL: 'Normal', VARMT: 'Varmt'}[niva] || niva;
+      const statusRaa = (st('input_text.driftsmodus_status') || {}).state || '';
+      const forklaring = (st('input_text.driftsmodus_forklaring') || {}).state || '';
+      const harStatus = !['', 'unknown', 'unavailable'].includes(statusRaa);
+      let statusTekst = harStatus ? (statusRaa.includes(': ') ? statusRaa.split(': ').slice(1).join(': ') : statusRaa) : 'Ingen status ennå. Oppdateres hver kveld kl. 20:00.';
+      statusTekst = statusTekst.charAt(0).toUpperCase() + statusTekst.slice(1);
+      const TONE = {KALDT: {bg: mork ? 'rgba(30,136,229,0.18)' : '#E3F2FD', ik: '#1e88e5'}, NORMAL: {bg: mork ? 'rgba(67,160,71,0.18)' : '#E8F5E9', ik: '#43a047'}, VARMT: {bg: mork ? 'rgba(251,140,0,0.18)' : '#FFF3E0', ik: '#fb8c00'}}[niva] || {bg: mork ? 'rgba(255,255,255,0.06)' : '#F2F2F2', ik: '#9e9e9e'};
+      const ikon = vinter ? 'mdi:snowflake' : 'mdi:white-balance-sunny';
+      const tittel = (vinter ? 'Vinter' : 'Sommer') + (nivaTekst ? ' \u00b7 ' + nivaTekst : '');
+      const ruter = [];
+      if (gk !== null && gv !== null) {
+        ruter.push({l: px(xmin), r: px(gk), f: BLA, navn: 'Kaldt'});
+        ruter.push({l: px(gk), r: px(gv), f: GRONN, navn: 'Normal'});
+        ruter.push({l: px(gv), r: (vinter && start !== null && start > gv) ? px(start) : 100, f: ORANSJE, navn: 'Varmt'});
+      }
+      let boks = null;
+      if (sesong !== null) {
+        if (vinter) boks = {l: px(sesong), r: 100, navn: 'Sommer', dato: harDatoer ? (sperret ? 'fra ' + dato(vtm, vtd, 1) : 'til ' + dato(vfm, vfd, -1)) : ''};
+        else boks = {l: 0, r: VB, navn: 'Vinter', dato: harDatoer ? 'fra ' + dato(vfm, vfd, 0) : ''};
+      }
+      const G = 1.5;
+      const rute = (l, r, innhold, stil) => '<div style="position:absolute;top:0;bottom:0;left:calc(' + l + '% + ' + G + 'px);width:calc(' + (r - l) + '% - ' + (2 * G) + 'px);border-radius:10px;box-sizing:border-box;padding-top:7px;text-align:center;font-size:13px;line-height:1.25;white-space:nowrap;overflow:visible;' + stil + '">' + innhold + '</div>';
+      let spor = ruter.map((z) => rute(z.l, z.r, z.navn === nivaTekst ? '<b>' + z.navn + '</b>' : z.navn, 'background:' + z.f + ';color:#1f2a1f;' + ((z.r - z.l) < 12 ? 'font-size:11px;letter-spacing:-0.2px;' : ''))).join('');
+      if (boks) spor += rute(boks.l, boks.r, boks.navn + (boks.dato ? '<br><span style="font-size:12px">' + boks.dato + '</span>' : ''), sperret ? 'border:1.5px dashed ' + KANT + ';color:var(--secondary-text-color);' : 'background:' + GRA + ';color:var(--primary-text-color);');
+      let tall = '';
+      if (lo !== null && hi !== null) {
+        const pl = px(lo), ph = px(Math.max(hi, lo + 0.3));
+        spor += '<div style="position:absolute;bottom:8px;height:14px;left:' + pl + '%;width:' + (ph - pl) + '%;min-width:14px;border-radius:7px;background:' + STREK + ';"></div>';
+        const naer = (ph - pl) < 12;
+        tall = '<span style="position:absolute;left:' + pl + '%;transform:translateX(' + (naer ? '-100%' : '-50%') + ');">' + fmt(lo) + '</span>'
+             + '<span style="position:absolute;left:' + px(hi) + '%;transform:translateX(' + (naer ? '0' : '-50%') + ');">' + fmt(hi) + '</span>';
+      }
+      const grenser = (vinter ? [gk, gv, start] : [gk, gv]).filter((g) => g !== null).map((g) => [px(g), fmt(g) + '\u00b0']);
+      if (harVinterboks) grenser.push([VB, fmt(stopp) + '\u00b0']);
+      const merker = grenser.map(([p, t]) => '<span style="position:absolute;left:' + p + '%;transform:translateX(-50%);">' + t + '</span>').join('');
+      return '<div style="width:100%;text-align:left;white-space:normal;">'
+        + '<div style="display:flex;gap:10px;align-items:flex-start;background:' + TONE.bg + ';border-radius:12px;padding:10px 12px;">'
+        + '<ha-icon icon="' + ikon + '" style="color:' + TONE.ik + ';--mdc-icon-size:22px;flex:0 0 auto;margin-top:1px;"></ha-icon>'
+        + '<div style="min-width:0;">'
+        + '<div style="font-weight:600;font-size:15px;color:var(--primary-text-color);">' + tittel + '</div>'
+        + '<div style="font-size:14px;color:var(--primary-text-color);margin-top:2px;">' + statusTekst + '</div>'
+        + (harStatus && forklaring && !['unknown', 'unavailable'].includes(forklaring) ? '<div style="font-size:12px;color:var(--secondary-text-color);margin-top:3px;line-height:1.35;">' + forklaring + '</div>' : '')
+        + '</div></div>'
+        + '<div style="font-size:12px;color:var(--secondary-text-color);margin-top:12px;">' + (lo !== null && hi !== null ? dagTekst : 'V\u00e6rvarsel mangler') + '</div>'
+        + '<div style="position:relative;height:18px;margin-top:6px;font-size:12px;color:var(--primary-text-color);">' + tall + '</div>'
+        + '<div style="position:relative;height:56px;">' + spor + '</div>'
+        + '<div style="position:relative;height:18px;margin-top:5px;font-size:12px;color:var(--secondary-text-color);">' + merker + '</div>'
+        + '</div>';
+      ]]]
+  grid_options:
+    columns: 12
+- type: custom:bubble-card
+  card_type: button
+  button_type: switch
+  entity: input_select.driftsmodus_vinter_sommer
+  sub_button:
+    main:
+    - entity: input_select.driftsmodus_vinter_sommer
+      sub_button_type: select
+      show_state: true
+      show_icon: false
+      show_background: true
+      state_background: false
+    - entity: input_select.driftsmodus_temperatur
+      sub_button_type: select
+      show_state: true
+      show_icon: false
+      show_background: true
+      state_background: false
+    - entity: automation.driftsmodus_automatisk_valg_varme_kjoling_webhome
+      name: Robot
+      icon: mdi:robot
+      show_background: true
+      state_background: true
+    bottom: []
+  icon: ''
+  tap_action:
+    action: none
+  show_name: true
+  button_action:
+    tap_action:
+      action: more-info
+  hold_action:
+    action: more-info
+  scrolling_effect: false
+  name: Driftsmodus
+  show_icon: false
+  show_state: false

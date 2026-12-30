@@ -313,6 +313,8 @@ Viser hovedstatusen med den utvidede forklaringen under, laget med standardkorte
 
 Historikken for `input_text.driftsmodus_status` viser når status endret seg, hva som ble valgt og hvorfor.
 
+**Samlet kort med temperaturskala:** [dashboards/driftsmodus_dashbord_eksempel.yaml](./dashboards/driftsmodus_dashbord_eksempel.yaml) har et ferdig kort (button-card) med status øverst og en skala under som viser Kaldt, Normal og Varmt, temperaturene neste døgn og når sommer er mulig. Samme fil har en Bubble Card-boble med nedtrekkslister for VINTER/SOMMER og KALDT/NORMAL/VARMT og robot-knapp for automasjonen. Kortene krever hjelperne i packagen.
+
 ## 10. Avansert
 
 ### 10.1 Forutsettninger
