@@ -122,7 +122,7 @@ Nei, debug-varsler (Pushover) er av som standard. Aktiver med innstillingen «Ak
 
 ## 6. Funksjonsbeskrivelse
 
-Automasjonen kjøres hvert 10. minutt og ved endringer i settpunkt eller driftsmodus:
+Automasjonen kjøres hvert 10. minutt, ved endringer i settpunkt eller driftsmodus, og med en gang når en robot-bryter slås PÅ igjen:
 
 > **Merk:** Laster (panelovn/switch) vurderes hvert **10. minutt**. Switch følger samtidig en fast **30-minutters syklus** (3 slot à 10 min) som er låst til klokkeslett (veggklokke), ikke til tidspunktet panelovn blir aktiv. Trenger du annen syklustid, bruk prosent-utgangen i [9.4](#94-panelovn-prosent-utgang-alternativ-til-switch) og styr syklusen eksternt.
 > Slot-grensene ligger fast på klokkeslett (:00, :10, :20, :30, :40, :50). Hvis panelovn blir aktiv midt i en slot, kan første slot bli kortere/lengre før normal rytme fortsetter ved neste slot-grense.
@@ -307,7 +307,7 @@ input_select:
 4. Søk etter andre automasjoner som setter velgerne (f.eks. en kalenderautomasjon som setter dem tilbake til AUTO) og bytt til `input_boolean.turn_on`.
 5. Slett de gamle velgerne.
 
-Merk: Etter at en bryter slås PÅ igjen, tar roboten over ved neste kjøring (senest etter 10 minutter, eller med en gang når settpunktet endres).
+Merk: Når en bryter slås PÅ igjen (eller en velger settes til AUTO), kjører roboten én gang med en gang og tar over. Deretter går den som normalt (fra 2026.12.01).
 
 ### 10.3 Relevante automasjoner og script
 
@@ -322,6 +322,7 @@ Kjøretid og triggere:
 - Hvert **10. minutt** (`time_pattern`)
 - Ved **settpunkt-endring** på rom-climate
 - Ved **driftsmodus-endring** (`input_select.driftsmodus_vinter_sommer`)
+- Når en **robot-bryter slås PÅ** eller en velger settes til AUTO (mal-utløser, én kjøring med en gang)
 - 5 sekunder forsinkelse for å la sensorer stabilisere seg
 - Ved sekundær varmepumpe-entitet: ytterligere 30 sekunder forsinket synk etter primær ved behov
 

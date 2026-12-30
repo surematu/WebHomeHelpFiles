@@ -68,7 +68,7 @@ blueprint:
     Dokumentasjon/wiki:
     https://github.com/surematu/WebHomeHelpFiles/blob/main/README_varmepumpe_regulering.md
 
-    Blueprint versjon: 2026.12.00
+    Blueprint versjon: 2026.12.01
   domain: automation
   source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/varmepumpe_regulering.yaml
   author: WebHome
@@ -430,6 +430,11 @@ blueprint:
 
 mode: restart
 
+# Robot-bryterne gjøres tilgjengelige for utløserne under (en utløser kan ikke lese !input direkte i en mal).
+trigger_variables:
+  tv_robot_varmepumpe: !input inputselect_varmepumpe_auto_manuell
+  tv_robot_varme: !input inputselect_varme_auto_manuell
+
 triggers:
   - trigger: time_pattern
     minutes: "/10"
@@ -440,6 +445,21 @@ triggers:
 
   - trigger: state
     entity_id: input_select.driftsmodus_vinter_sommer
+
+  # Robot slått PÅ igjen (bryter PÅ eller velger AUTO): kjør én gang med en gang,
+  # slik at roboten tar over uten å vente på neste 10-minutters kjøring.
+  # Mal-utløser brukes fordi vender-inputene er valgfrie (tom input gir ingen utløsning).
+  - trigger: template
+    id: robot_varmepumpe_pa
+    value_template: >-
+      {{ (tv_robot_varmepumpe | string) not in ['', 'None', 'none', '[]']
+         and (states(tv_robot_varmepumpe) | string | upper) in ['ON', 'AUTO'] }}
+
+  - trigger: template
+    id: robot_varme_pa
+    value_template: >-
+      {{ (tv_robot_varme | string) not in ['', 'None', 'none', '[]']
+         and (states(tv_robot_varme) | string | upper) in ['ON', 'AUTO'] }}
 
 actions:
   - delay:
@@ -597,7 +617,7 @@ actions:
   - variables:
       varmepumpe_tilgjengelig: "{{ iclimate_varmepumpe_mode not in ['unknown', 'unavailable'] }}"
   - variables:
-      is_manual_run: "{{ trigger is none or trigger.platform not in ['time_pattern', 'state'] }}"
+      is_manual_run: "{{ trigger is none or trigger.platform not in ['time_pattern', 'state', 'template'] }}"
       pushover_manuell_kjoring_aktiv: "{{ io_varsel_ved_manuell_kjoring and is_manual_run }}"
 
   # Steg 2: Beregn hvor mye pådrag vi har på varmekilden
