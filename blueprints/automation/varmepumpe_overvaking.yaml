@@ -1,0 +1,463 @@
+blueprint:
+  name: Varmepumpe - Overvåking (WebHome Automation)
+  description: >
+    Overvåker en varmepumpe som varmer vann (tappevann eller vannbåren varme) med to enkle sjekker:
+
+      1. Jobber den? Varmepumpa jobber når effekten er over en grense og tur er varmere enn retur.
+         Feil når den ikke har jobbet på et visst antall timer (standard 6).
+      2. Blir det varmt nok? Temperaturene skal over en grense med jevne mellomrom.
+         Feil når de ikke har vært over grensen på et visst antall timer (standard 24).
+
+    Sjekker hvert 5. minutt. Husker «sist jobbet» og «sist varm nok» i to dato og klokke-hjelpere,
+    så en omstart av Home Assistant ikke nullstiller noe. Tid uten måling teller ikke.
+
+    Resultatet skrives i en feil-hjelper (PÅ/AV) og en feiltekst-hjelper («OK» eller hva som er feil).
+    Varsler selv med Pushover, eller lar en fellesrobot («Kontaktor - Fellesfeil varsel») varsle.
+
+    Hjelpere som må lages først: to input_datetime (dato og klokkeslett), én input_boolean og
+    én input_text (maks 255 tegn). Se README_varmepumpe_overvaking.md.
+
+    Blueprint versjon: 2026.12.00
+  domain: automation
+  source_url: https://github.com/surematu/WebHomeHelpFiles/blob/main/blueprints/automation/varmepumpe_overvaking.yaml
+  author: WebHome
+  homeassistant:
+    min_version: 2025.11.0
+
+  input:
+    pump_name:
+      name: Navn i varsel
+      description: Navnet som står i varselet, f.eks. «Varmepumpe RS50-54».
+      default: Varmepumpe
+      selector:
+        text:
+
+    sjekk_jobber:
+      name: "Sjekk 1 – Jobber den?"
+      icon: mdi:heat-pump
+      input:
+        power_sensor:
+          name: Effekt varmepumpe
+          description: Effektmåling for varmepumpa (W eller kW).
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: power
+
+        power_limit:
+          name: Effekt når den jobber (over)
+          description: >
+            Varmepumpa regnes som i gang når effekten er over dette. Sett grensen midt mellom
+            hvile og drift. Eksempel: hviler på 3 kW og går på 15–25 kW → 10 000 W.
+            Liten varmepumpe i bolig → ofte 500–1 000 W.
+          default: 1000
+          selector:
+            number:
+              min: 0
+              max: 100000
+              step: 100
+              unit_of_measurement: W
+              mode: box
+
+        supply_sensor:
+          name: Tur fra varmepumpa
+          description: Temperaturen på vannet ut av varmepumpa.
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: temperature
+
+        return_sensor:
+          name: Retur til varmepumpa
+          description: Temperaturen på vannet tilbake til varmepumpa.
+          selector:
+            entity:
+              filter:
+                - domain: sensor
+                  device_class: temperature
+
+        min_delta:
+          name: Tur minst så mye varmere enn retur
+          description: >
+            Når varmepumpa gir varme, er tur varmere enn retur. Sett grensen midt mellom
+            forskjellen i hvile og i drift. Eksempel: 0,2 °C i hvile og 3,3 °C i drift → 2 °C.
+          default: 2
+          selector:
+            number:
+              min: 0
+              max: 20
+              step: 0.5
+              unit_of_measurement: "°C"
+              mode: box
+
+        max_hours_idle:
+          name: Feil når den ikke har jobbet på (timer)
+          description: >
+            Lengste normale pause pluss margin. Går hele døgnet → 6 timer.
+            Står om natta i 11 timer → 14 timer.
+          default: 6
+          selector:
+            number:
+              min: 1
+              max: 168
+              step: 1
+              unit_of_measurement: h
+              mode: box
+
+    sjekk_varm:
+      name: "Sjekk 2 – Blir det varmt nok?"
+      icon: mdi:thermometer-check
+      input:
+        temp_sensors:
+          name: Temperaturer som skal bli varme
+          description: >
+            Én eller flere, f.eks. tur fra varmepumpa og sirkulasjon til forvarmetank.
+            Alle må være over grensen samtidig for at det regnes som varmt nok.
+          selector:
+            entity:
+              multiple: true
+              filter:
+                - domain: sensor
+                  device_class: temperature
+
+        temp_limit:
+          name: Varmt nok (over)
+          description: >
+            Se på historikken: velg en temperatur som nås hver dag når varmepumpa er frisk,
+            og som ikke nås på dager den ikke virker. Legg inn noen graders margin begge veier.
+          default: 35
+          selector:
+            number:
+              min: 0
+              max: 90
+              step: 1
+              unit_of_measurement: "°C"
+              mode: box
+
+        max_hours_cold:
+          name: Feil når det ikke har vært varmt nok på (timer)
+          description: >
+            Skal være lang, for vannet bruker tid på å bli varmt etter en pause.
+            Går hele døgnet → 24 timer. Står om natta → 30 timer.
+          default: 24
+          selector:
+            number:
+              min: 1
+              max: 168
+              step: 1
+              unit_of_measurement: h
+              mode: box
+
+    hjelpere:
+      name: Hjelpere
+      icon: mdi:database-outline
+      input:
+        last_working:
+          name: Sist jobbet (input_datetime)
+          description: Dato og klokke-hjelper med både dato og klokkeslett. Én egen per varmepumpe.
+          selector:
+            entity:
+              filter:
+                - domain: input_datetime
+
+        last_warm:
+          name: Sist varm nok (input_datetime)
+          description: Dato og klokke-hjelper med både dato og klokkeslett. Én egen per varmepumpe.
+          selector:
+            entity:
+              filter:
+                - domain: input_datetime
+
+        fault_helper:
+          name: Feil-hjelper (input_boolean)
+          description: Slås PÅ når en av sjekkene gir feil, og AV når begge er i orden.
+          selector:
+            entity:
+              filter:
+                - domain: input_boolean
+
+        fault_text:
+          name: Feiltekst-hjelper (input_text)
+          description: >
+            Får teksten «OK» eller hva som er feil. Sett maks lengde til 255 tegn.
+            Brukes på dashbord og av fellesroboten.
+          selector:
+            entity:
+              filter:
+                - domain: input_text
+
+    varsling:
+      name: Varsling (Valgfri)
+      icon: mdi:bell
+      collapsed: true
+      input:
+        pushover_destination:
+          name: Pushover destination (valgfri)
+          description: >
+            Trengs normalt ikke å justeres. Ved flere ulike grupper kan denne justeres
+            slik at den blir sendt ulikt.
+          default: pushover
+          selector:
+            text:
+
+        pushover_priority:
+          name: Pushover priority
+          description: >
+            −2 (Sendes uten varsling), −1 (varsling uten lyd), 0 (Varsel med lyd),
+            1 (Høy prioritet, rødt varsel, omgår stilleperiode),
+            2 (nødvarsel som gjentas til det bekreftes).
+          default: 1
+          selector:
+            number:
+              min: -2
+              max: 2
+              step: 1
+              mode: box
+
+        pushover_ttl_hours:
+          name: Levetid varsel (timer)
+          description: Hvor lenge skal varslet være synlig før det forsvinner?
+          default: 168
+          selector:
+            number:
+              min: 0
+              max: 168
+              step: 1
+              unit_of_measurement: h
+              mode: box
+
+        common_robot:
+          name: Fellesrobot (valgfri)
+          description: >
+            Automasjonen som varsler for hele anlegget («Kontaktor - Fellesfeil varsel»).
+            Når den er valgt og PÅ, sender ikke denne automasjonen egne varsler.
+            Er fellesroboten AV, varsler denne selv.
+          default: ""
+          selector:
+            entity:
+              domain: automation
+
+        varsel_ved_ok:
+          name: Send varsel når feilen er over
+          default: true
+          selector:
+            boolean:
+
+        varsel_ved_manuell_kjoring:
+          name: Send varsel ved manuell kjøring
+          description: >
+            Sett til true for å sende varsel når automasjonen kjøres manuelt.
+            Sett til false for å ikke sende varsel ved manuell kjøring.
+          default: false
+          selector:
+            boolean:
+
+mode: single
+max_exceeded: silent
+
+trace:
+  stored_traces: 20
+
+triggers:
+  - trigger: time_pattern
+    minutes: "/5"
+    id: check
+
+actions:
+  - alias: Steg 1 – Innstillinger
+    variables:
+      pump_name: !input pump_name
+      power_sensor: !input power_sensor
+      power_limit: !input power_limit
+      supply_sensor: !input supply_sensor
+      return_sensor: !input return_sensor
+      min_delta: !input min_delta
+      max_hours_idle: !input max_hours_idle
+      temp_sensors_io: !input temp_sensors
+      temp_limit: !input temp_limit
+      max_hours_cold: !input max_hours_cold
+      last_working: !input last_working
+      last_warm: !input last_warm
+      fault_helper: !input fault_helper
+      fault_text: !input fault_text
+      pushover_destination: !input pushover_destination
+      pushover_priority: !input pushover_priority
+      pushover_ttl_hours: !input pushover_ttl_hours
+      common_robot: !input common_robot
+      io_varsel_ved_ok: !input varsel_ved_ok
+      io_varsel_ved_manuell_kjoring: !input varsel_ved_manuell_kjoring
+
+  # Har automasjonen stått (HA nede, automasjonen av), teller ikke den tiden.
+  - alias: Steg 2 – Hvorfor kjører automasjonen nå, og hvor lenge siden sist
+    variables:
+      is_manual_run: "{{ trigger is not defined or trigger is none or trigger.platform != 'time_pattern' }}"
+      now_ts: "{{ as_timestamp(now()) | round(0) }}"
+      previous_run_ts: >-
+        {{ as_timestamp(this.attributes.last_triggered, 0) | round(0)
+           if this is defined and this is not none and this.attributes.last_triggered is defined
+              and this.attributes.last_triggered is not none else 0 }}
+      gap_s: "{{ [(now_ts | float(0)) - (previous_run_ts | float(0)), 0] | max if (previous_run_ts | float(0)) > 0 else 0 }}"
+      was_stopped: "{{ (gap_s | float(0)) > 900 }}"
+      first_run: "{{ (previous_run_ts | float(0)) == 0 }}"
+
+  - alias: Steg 3 – Sjekk 1 – Les effekt, tur og retur
+    variables:
+      power_raw: "{{ states(power_sensor) }}"
+      supply_raw: "{{ states(supply_sensor) }}"
+      return_raw: "{{ states(return_sensor) }}"
+      check1_has_data: "{{ is_number(power_raw) and is_number(supply_raw) and is_number(return_raw) }}"
+      power_unit: "{{ state_attr(power_sensor, 'unit_of_measurement') or 'W' }}"
+      power_w: "{{ ((power_raw | float(0)) * (1000 if power_unit == 'kW' else 1)) | round(0) if is_number(power_raw) else 0 }}"
+      supply_c: "{{ supply_raw | float(0) | round(1) if is_number(supply_raw) else 0 }}"
+      return_c: "{{ return_raw | float(0) | round(1) if is_number(return_raw) else 0 }}"
+      delta_c: "{{ ((supply_c | float(0)) - (return_c | float(0))) | round(1) }}"
+
+  - alias: Steg 4 – Sjekk 1 – Jobber den nå?
+    variables:
+      power_ok: "{{ (power_w | float(0)) > (power_limit | float(0)) }}"
+      delta_ok: "{{ (delta_c | float(0)) >= (min_delta | float(0)) }}"
+      working_now: "{{ check1_has_data and power_ok and delta_ok }}"
+
+  - alias: Steg 5 – Sjekk 2 – Les temperaturene
+    variables:
+      temp_sensors: "{{ [temp_sensors_io] if temp_sensors_io is string else (temp_sensors_io or []) }}"
+      temp_raw: "{{ temp_sensors | map('states') | list }}"
+      check2_has_data: "{{ (temp_raw | count) > 0 and (temp_raw | reject('is_number') | list | count) == 0 }}"
+      temp_values: "{{ temp_raw | select('is_number') | map('float') | map('round', 1) | list }}"
+      lowest_temp: "{{ temp_values | min if (temp_values | count) > 0 else 0 }}"
+
+  - alias: Steg 6 – Sjekk 2 – Er det varmt nok nå?
+    variables:
+      warm_now: "{{ check2_has_data and (lowest_temp | float(0)) >= (temp_limit | float(0)) }}"
+
+  # 2000-01-01 eller eldre i hjelperen betyr «ikke satt». Da starter tiden nå. Det gjør den også første gang automasjonen kjører.
+  # Mangler en måling, eller har automasjonen stått, flyttes tidspunktet like langt fram (tiden står stille).
+  - alias: Steg 7 – Sjekk 1 – Når jobbet den sist?
+    variables:
+      working_stored_ts: "{{ as_timestamp(states(last_working), 0) | float(0) | round(0) }}"
+      working_unset: "{{ first_run or (working_stored_ts | float(0)) < 978393600 }}"
+      working_pause_s: "{{ (gap_s | float(0)) if (was_stopped or not check1_has_data) else 0 }}"
+      working_new_ts: >-
+        {{ now_ts if (working_now or working_unset)
+           else [(working_stored_ts | float(0)) + (working_pause_s | float(0)), now_ts | float(0)] | min | round(0) }}
+      hours_since_working: "{{ (((now_ts | float(0)) - (working_new_ts | float(0))) / 3600) | round(2) }}"
+
+  - alias: Steg 8 – Sjekk 2 – Når var det varmt nok sist?
+    variables:
+      warm_stored_ts: "{{ as_timestamp(states(last_warm), 0) | float(0) | round(0) }}"
+      warm_unset: "{{ first_run or (warm_stored_ts | float(0)) < 978393600 }}"
+      warm_pause_s: "{{ (gap_s | float(0)) if (was_stopped or not check2_has_data) else 0 }}"
+      warm_new_ts: >-
+        {{ now_ts if (warm_now or warm_unset)
+           else [(warm_stored_ts | float(0)) + (warm_pause_s | float(0)), now_ts | float(0)] | min | round(0) }}
+      hours_since_warm: "{{ (((now_ts | float(0)) - (warm_new_ts | float(0))) / 3600) | round(2) }}"
+
+  - alias: Steg 9 – Lagre «Sist jobbet»
+    if:
+      - condition: template
+        value_template: "{{ ((working_new_ts | float(0)) - (working_stored_ts | float(0))) | abs > 1 }}"
+    then:
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: "{{ last_working }}"
+        data:
+          timestamp: "{{ working_new_ts }}"
+
+  - alias: Steg 10 – Lagre «Sist varm nok»
+    if:
+      - condition: template
+        value_template: "{{ ((warm_new_ts | float(0)) - (warm_stored_ts | float(0))) | abs > 1 }}"
+    then:
+      - action: input_datetime.set_datetime
+        target:
+          entity_id: "{{ last_warm }}"
+        data:
+          timestamp: "{{ warm_new_ts }}"
+
+  - alias: Steg 11 – Er det feil?
+    variables:
+      fault_idle: "{{ (hours_since_working | float(0)) > (max_hours_idle | float(6)) }}"
+      fault_cold: "{{ (hours_since_warm | float(0)) > (max_hours_cold | float(24)) }}"
+      fault_now: "{{ fault_idle or fault_cold }}"
+      fault_before: "{{ is_state(fault_helper, 'on') }}"
+
+  # Tall som endrer seg står i parentes. Da gir ikke et nytt tall et nytt varsel fra fellesroboten.
+  - alias: Steg 12 – Feiltekst
+    variables:
+      power_kw_text: "{{ ((power_w | float(0)) / 1000) | round(1) | string | replace('.', ',') ~ ' kW' if is_number(power_raw) else 'ukjent' }}"
+      supply_text: "{{ (supply_c | float(0) | round(0) | int) ~ ' °C' if is_number(supply_raw) else 'ukjent' }}"
+      return_text: "{{ (return_c | float(0) | round(0) | int) ~ ' °C' if is_number(return_raw) else 'ukjent' }}"
+      temps_text: >-
+        {% set ns = namespace(l=[]) %}
+        {% for t in temp_raw %}{% set ns.l = ns.l + [((t | float(0) | round(0) | int) ~ ' °C') if is_number(t) else 'ukjent'] %}{% endfor %}
+        {{ ns.l | join(' og ') }}
+      text_idle: >-
+        {{ 'Har ikke gått på over ' ~ (max_hours_idle | int) ~ ' timer (effekt ' ~ power_kw_text ~ ', tur ' ~ supply_text ~ ', retur ' ~ return_text ~ ')'
+           if fault_idle else '' }}
+      text_cold: >-
+        {{ 'Har ikke vært over ' ~ (temp_limit | float(0) | round(0) | int) ~ ' °C på over ' ~ (max_hours_cold | int) ~ ' timer (nå ' ~ (temps_text | trim) ~ ')'
+           if fault_cold else '' }}
+      fault_text_new: >-
+        {{ ([text_idle | trim, text_cold | trim] | reject('eq', '') | join('. ') | truncate(250, true, '…')) if fault_now else 'OK' }}
+
+  - alias: Steg 13 – Skriv feilteksten
+    if:
+      - condition: template
+        value_template: "{{ states(fault_text) != (fault_text_new | trim) }}"
+    then:
+      - action: input_text.set_value
+        target:
+          entity_id: "{{ fault_text }}"
+        data:
+          value: "{{ fault_text_new | trim }}"
+
+  - alias: Steg 14 – Slå feil-hjelperen PÅ eller AV
+    choose:
+      - conditions:
+          - condition: template
+            value_template: "{{ fault_now and not fault_before }}"
+        sequence:
+          - action: input_boolean.turn_on
+            target:
+              entity_id: "{{ fault_helper }}"
+      - conditions:
+          - condition: template
+            value_template: "{{ not fault_now and fault_before }}"
+        sequence:
+          - action: input_boolean.turn_off
+            target:
+              entity_id: "{{ fault_helper }}"
+
+  - alias: Steg 15 – Skal denne automasjonen varsle selv?
+    variables:
+      common_robot_on: "{{ common_robot is string and common_robot != '' and is_state(common_robot, 'on') }}"
+      can_notify: "{{ not common_robot_on and (not is_manual_run or io_varsel_ved_manuell_kjoring) }}"
+
+  - alias: Steg 16 – Send varsel
+    choose:
+      - alias: Ny feil
+        conditions:
+          - condition: template
+            value_template: "{{ can_notify and fault_now and not fault_before }}"
+        sequence:
+          - action: script.varsel_pushover_send_melding_webhome
+            data:
+              title: "🔔 {{ pump_name | trim }} feil"
+              message: "{{ fault_text_new | trim }}"
+              destination: "{{ pushover_destination }}"
+              priority: "{{ pushover_priority | int(0) }}"
+              ttl_hours: "{{ pushover_ttl_hours }}"
+      - alias: OK igjen
+        conditions:
+          - condition: template
+            value_template: "{{ can_notify and io_varsel_ved_ok and not fault_now and fault_before }}"
+        sequence:
+          - action: script.varsel_pushover_send_melding_webhome
+            data:
+              title: "✅ {{ pump_name | trim }} OK igjen"
+              message: "Varmepumpa jobber og blir varm nok igjen."
+              destination: "{{ pushover_destination }}"
+              priority: "{{ pushover_priority | int(0) }}"
+              ttl_hours: "{{ pushover_ttl_hours }}"
