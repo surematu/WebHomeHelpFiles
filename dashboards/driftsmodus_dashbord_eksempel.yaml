@@ -19,7 +19,8 @@
 #       tekst_vinter_kaldt, tekst_vinter_varmt, tekst_sommer_kaldt, tekst_sommer_varmt (valgfrie)
 #         brukes i stedet når temperaturnivået er KALDT eller VARMT
 #     Fjern `variables` hvis du ikke vil ha tekst.
-#   - Før automasjonen har kjørt første gang står det «Ingen status ennå» og «Værvarsel mangler».
+#   - Før automasjonen har kjørt første gang står det «Ingen status ennå» og «Værvarsel mangler»,
+#     og skalaen er skjult til den har tall.
 #
 # Kort 2: Driftsmodus-boble (custom:bubble-card)
 #   - Nedtrekkslister for VINTER/SOMMER og KALDT/NORMAL/VARMT, og robot-knapp for automasjonen.
@@ -151,16 +152,16 @@ cards:
         + (harStatus && forklaring && !['unknown', 'unavailable'].includes(forklaring) ? '<div style="font-size:12px;color:var(--secondary-text-color);margin-top:3px;line-height:1.35;">' + forklaring + '</div>' : '')
         + '</div></div>'
         + '<div style="font-size:12px;color:var(--secondary-text-color);margin-top:12px;">' + (lo !== null && hi !== null ? dagTekst : 'V\u00e6rvarsel mangler') + '</div>'
-        + '<div style="position:relative;height:18px;margin-top:6px;font-size:12px;color:var(--primary-text-color);">' + tall + '</div>'
+        + (spor ? '<div style="position:relative;height:18px;margin-top:6px;font-size:12px;color:var(--primary-text-color);">' + tall + '</div>'
         + '<div style="position:relative;height:56px;">' + spor + '</div>'
-        + '<div style="position:relative;height:18px;margin-top:5px;font-size:12px;color:var(--secondary-text-color);">' + merker + '</div>'
+        + '<div style="position:relative;height:18px;margin-top:5px;font-size:12px;color:var(--secondary-text-color);">' + merker + '</div>' : '')
         + (modusTekst ? '<div style="font-size:13px;color:var(--primary-text-color);margin-top:8px;line-height:1.4;">' + modusTekst + '</div>' : '')
         + '</div>';
       ]]]
   grid_options:
     columns: 12
   variables:
-    tekst_vinter: Varmepumpa i stua varmer. Blir stua mer enn 2 °C for varm, kjøler den litt.
+    tekst_vinter: Varmepumpa i stua varmer. Den kjøler ikke om vinteren, selv om stua blir varm.
     tekst_sommer: Varmepumpa i stua kjøler. Blir stua mer enn 2 °C for kald, varmer den litt.
 - type: custom:bubble-card
   card_type: button
