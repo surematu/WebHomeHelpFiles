@@ -185,6 +185,20 @@ Detaljert funksjonsbeskrivelse:
 
 ---
 
+### varmepumpe_overvaking.yaml — Varmepumpe - Overvåking
+
+Overvåker en varmepumpe som varmer vann (tappevann eller vannbåren varme) med to enkle sjekker:
+
+1. **Jobber den?** Varmepumpa jobber når effekten er over en grense og tur er varmere enn retur. Feil når den ikke har jobbet på et visst antall timer.
+2. **Blir det varmt nok?** Temperaturene skal over en grense med jevne mellomrom. Feil når de ikke har vært over grensen på et visst antall timer.
+
+Tåler at varmepumpa står om natta, og at vannet bruker tid på å bli varmt om morgenen. Skriver «OK» eller hva som er feil i en feiltekst, og varsler selv med Pushover eller via en fellesrobot.
+
+Detaljert funksjonsbeskrivelse:
+- [README_varmepumpe_overvaking.md](./README_varmepumpe_overvaking.md)
+
+---
+
 ### pwm_output.yaml — PWM Output – Bryterstyring
 
 Styrer en bryter (switch) med PWM (pulsbreddemodulasjon) basert på et inngangssignal 0–100 %. Høyere prosentandel gir lengre på-tid per syklus. En minimumsgrense for på/av-tid forhindrer at bryteren slår raskt av og på ved lave eller høye verdier. Offset-innstillingen gjør det mulig å forskyve syklusen slik at to PWM-er ved samme prosentandel ikke starter til nøyaktig samme tidspunkt.

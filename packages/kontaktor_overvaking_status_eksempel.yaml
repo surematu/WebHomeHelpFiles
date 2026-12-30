@@ -54,7 +54,7 @@
 # (Innstillinger → Enheter og tjenester → Hjelpere → Mal), med de samme malene.
 # Det er gjort slik på vtoppen.
 #
-# Versjon: 2026.12.02
+# Versjon: 2026.12.03
 
 input_text:
   # Én per kontaktor. Roboten skriver hva som er feil, eller «OK».
@@ -272,11 +272,8 @@ template:
       - name: "Tappevann - RS50-54 Varmepumpe feiltekst"
         unique_id: tappevann_rs50_54_varmepumpe_feiltekst
         icon: mdi:alert-circle-outline
-        state: >-
-          {% set vp = states('sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_vp_rs52_434_002_rt405') %}   {# TILPASS #}
-          {% set sk = states('sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_rs52_434_002_rt404') %}      {# TILPASS #}
-          {% if is_state('binary_sensor.tappevann_rs50_54_varmepumpe_feil', 'on') %}Leverer ikke varme (tur VP {{ (vp | float | round(0) | int) if is_number(vp) else 'ukjent' }} °C, sirkulasjon {{ (sk | float | round(0) | int) if is_number(sk) else 'ukjent' }} °C)
-          {% else %}OK{% endif %}
+        # Speiler feiltekst-hjelperen som «Varmepumpe - Overvåking» skriver i.
+        state: "{{ states('input_text.tappevann_rs50_54_varmepumpe_feiltekst_hjelper') }}"   # TILPASS
 
       - name: "Tappevann - RS50-54 Måling feiltekst"
         unique_id: tappevann_rs50_54_maling_feiltekst
@@ -343,18 +340,13 @@ template:
             'sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_rs52_434_002_rt404'
           ] | map('states') | reject('is_number') | list | count > 0 }}
 
-      # Varmepumpe: både tur fra varmepumpa og sirkulasjon til forvarmetank er kalde.
-      # 10 t fordi varmepumpa på RS50-54 står om natta (støy). Bruk kortere tid
-      # der varmepumpa skal gå hele døgnet (2 t på RS60-62).
+      # Varmepumpe: feilen finnes av blueprinten «Varmepumpe - Overvåking»
+      # (blueprints/automation/varmepumpe_overvaking.yaml, README_varmepumpe_overvaking.md).
+      # Den sjekker at varmepumpa jobber (effekt og tur/retur) og at det blir varmt nok,
+      # og skriver resultatet i en feil-hjelper og en feiltekst-hjelper. Sensoren under
+      # bare speiler feil-hjelperen, så fellesroboten kan lese den. Ingen forsinkelse her.
       - name: "Tappevann - RS50-54 Varmepumpe"
         unique_id: tappevann_rs50_54_varmepumpe_feil
         device_class: problem
         icon: mdi:bell-alert
-        delay_on:
-          hours: 10
-        delay_off:
-          minutes: 15
-        state: >-
-          {% set vp = states('sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_vp_rs52_434_002_rt405') %}   {# TILPASS #}
-          {% set sk = states('sensor.tavle_rs52_vp_rs52_434_002_xi4_tur_rs52_434_002_rt404') %}      {# TILPASS #}
-          {{ is_number(vp) and is_number(sk) and (vp | float) < 35 and (sk | float) < 35 }}
+        state: "{{ is_state('input_boolean.tappevann_rs50_54_varmepumpe_feil_hjelper', 'on') }}"   # TILPASS
